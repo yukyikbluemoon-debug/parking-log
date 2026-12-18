@@ -2,12 +2,13 @@
  * ข้อมูลเก็บในเครื่อง (localStorage) • OCR ทะเบียนในเครื่อง (PP-OCRv5 Thai, ONNX) • CSV เข้ากับ ParkingCalc.au3
  *
  * Changelog
+ *   R1.1  เพิ่มช่อง ชื่อโครงการ/ผู้จัดทำ/ผู้อนุมัติ ในหน้าตั้งค่า (จำไว้ ใช้ร่วมกับหน้าใบสรุป)
  *   R1.0  รุ่นแรก: สแกนป้าย (OCR) / พิมพ์ทะเบียน, บันทึกเข้า-ออก, คิดค่าจอด (ฟรีช่วงแรก, ปัดชั่วโมงขึ้น),
  *         รายการ+ค้นหา+แก้ไข, ใบสรุปปิดกะ (รูปแบ่งหน้าละ 30 แถว/PDF/CSV/ข้อความ), สำรองอัตโนมัติรายวัน, ออฟไลน์
  */
 (function () {
   'use strict';
-  const VER = 'R1.0';
+  const VER = 'R1.1';
   const C = window.Core;
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -203,7 +204,8 @@
       (rep.rows.map(r => '<tr>' + C.cells(r).map((x, i) => '<td class="' + cls[i] + '">' + esc(x) + '</td>').join('') + '</tr>').join('') || '<tr><td colspan="8" class="c muted">ไม่มีรายการ</td></tr>') + '</tbody>';
   }
   ['sType', 'sDay', 'sMonth'].forEach(id => $(id).addEventListener('change', renderSummary));
-  [['hProj', 'proj'], ['hPrep', 'prep'], ['hAppr', 'appr']].forEach(([id, k]) => $(id).addEventListener('input', () => { set[k] = $(id).value; saveSet(); }));
+  // ช่องหัวใบสรุป มี 2 ที่ (ใบสรุป/ตั้งค่า) ผูกกับค่าเดียวกัน
+  [['hProj', 'sProj', 'proj'], ['hPrep', 'sPrep', 'prep'], ['hAppr', 'sAppr', 'appr']].forEach(([a, b, k]) => [[a, b], [b, a]].forEach(([from, to]) => $(from).addEventListener('input', () => { set[k] = $(from).value; $(to).value = set[k]; saveSet(); })));
 
   function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); }
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -427,7 +429,7 @@
   function renderAll() { renderStats(); renderParkList(); refreshMain(); if ($('tab-list').classList.contains('active')) renderList(); if ($('tab-sum').classList.contains('active')) renderSummary(); }
   function tick() { $('clock').innerHTML = new Date().toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short', year: '2-digit' }) + '<br>' + new Date().toLocaleTimeString('th-TH', { hour12: false }); if (!$('chkManual').checked) refreshMain(); }
   $('ver').textContent = VER;
-  $('hProj').value = set.proj || ''; $('hPrep').value = set.prep || ''; $('hAppr').value = set.appr || '';
+  [['hProj', 'sProj', 'proj'], ['hPrep', 'sPrep', 'prep'], ['hAppr', 'sAppr', 'appr']].forEach(([a, b, k]) => { $(a).value = $(b).value = set[k] || ''; });
   initSumInputs(); renderAll(); tick(); setInterval(tick, 1000); setInterval(() => { if ($('tab-main').classList.contains('active')) renderParkList(); }, 30000);
   (function backupBanner() {
     const last = Number(localStorage.getItem(K.exp) || 0);
