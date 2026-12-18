@@ -2,6 +2,7 @@
  * ข้อมูลเก็บในเครื่อง (localStorage) • OCR ทะเบียนในเครื่อง (PP-OCRv5 Thai, ONNX) • CSV เข้ากับ ParkingCalc.au3
  *
  * Changelog
+ *   R1.3  ปุ่ม "สลิป" ดูสลิปย้อนหลังได้ทันที: ในหน้ารายการ (รถที่ออกแล้ว) และหัวข้อ "ออกล่าสุด" ในหน้าหลัก
  *   R1.2  สลิปรถออก (รูปแบบตามสลิปจริง) แสดงหลังยืนยันออก ให้ลูกค้าถ่ายรูป / บันทึกรูป / แชร์ / เปิดดูซ้ำจากหน้าแก้ไข; ตั้งหัว-ท้ายสลิปได้
  *   R1.1  เพิ่มช่อง ชื่อโครงการ/ผู้จัดทำ/ผู้อนุมัติ ในหน้าตั้งค่า (จำไว้ ใช้ร่วมกับหน้าใบสรุป)
  *   R1.0  รุ่นแรก: สแกนป้าย (OCR) / พิมพ์ทะเบียน, บันทึกเข้า-ออก, คิดค่าจอด (ฟรีช่วงแรก, ปัดชั่วโมงขึ้น),
@@ -9,7 +10,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'R1.2';
+  const VER = 'R1.3';
   const C = window.Core;
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -69,6 +70,14 @@
       return '<div class="item park" data-i="' + i + '"><div><div class="pl">' + esc(r.plate) + '</div><div class="sub">เข้า ' + C.fmtShort(r.in) + ' • จอดมา ' + C.fmtDur(sec) + '</div></div><button class="go" data-go="' + i + '">ออก</button></div>';
     }).join('') : '<div class="muted" style="text-align:center;padding:16px">ไม่มีรถจอดอยู่</div>';
   }
+  function renderRecent() {
+    const list = recs.map((r, i) => ({ r, i })).filter(x => x.r.out).sort((a, b) => (a.r.out < b.r.out ? 1 : -1)).slice(0, 5);
+    $('recentList').innerHTML = list.length ? list.map(({ r, i }) => '<div class="item" data-i="' + i + '"><div><div class="pl">' + esc(r.plate) + '</div><div class="sub">ออก ' + C.fmtShort(r.out) + ' • ' + C.fmtDur(r.sec) + '</div></div><div class="rt"><div class="amt">' + C.fmtMoney(r.fee) + '<div class="sub">บาท</div></div><button class="go slip" data-slip="' + i + '">สลิป</button></div></div>').join('') : '<div class="muted" style="text-align:center;padding:16px">ยังไม่มีรถออก</div>';
+  }
+  $('recentList').addEventListener('click', e => {
+    const s = e.target.closest('[data-slip]'); if (s) return showSlip(recs[+s.dataset.slip]);
+    const it = e.target.closest('.item'); if (it) openEdit(+it.dataset.i);
+  });
   $('parkList').addEventListener('click', e => {
     const g = e.target.closest('[data-go]');
     if (g) { $('plate').value = recs[+g.dataset.go].plate; clearOcrInfo(); refreshMain(); window.scrollTo(0, 0); return; }
@@ -186,11 +195,12 @@
     list.sort((a, b) => ((b.r.out || b.r.in) < (a.r.out || a.r.in) ? -1 : 1));
     $('listCount').textContent = list.length + ' รายการ' + (list.length > 300 ? ' (แสดง 300 ล่าสุด)' : '');
     $('allList').innerHTML = list.slice(0, 300).map(({ r, i }) => r.out
-      ? '<div class="item" data-i="' + i + '"><div><div class="pl">' + esc(r.plate) + '</div><div class="sub">' + C.fmtShort(r.in) + ' → ' + C.fmtShort(r.out) + ' • ' + C.fmtDur(r.sec) + '</div></div><div class="amt">' + C.fmtMoney(r.fee) + '<div class="sub">บาท</div></div></div>'
+      ? '<div class="item" data-i="' + i + '"><div><div class="pl">' + esc(r.plate) + '</div><div class="sub">' + C.fmtShort(r.in) + ' → ' + C.fmtShort(r.out) + ' • ' + C.fmtDur(r.sec) + '</div></div><div class="rt"><div class="amt">' + C.fmtMoney(r.fee) + '<div class="sub">บาท</div></div><button class="go slip" data-slip="' + i + '">สลิป</button></div></div>'
       : '<div class="item park" data-i="' + i + '"><div><div class="pl">' + esc(r.plate) + '</div><div class="sub">เข้า ' + C.fmtShort(r.in) + ' • จอดอยู่</div></div><button class="go" data-go="' + i + '">ออก</button></div>').join('') || '<div class="muted" style="text-align:center;padding:16px">ไม่พบรายการ</div>';
   }
   $('fFilter').addEventListener('change', renderList); $('fSearch').addEventListener('input', renderList);
   $('allList').addEventListener('click', e => {
+    const sl = e.target.closest('[data-slip]'); if (sl) return showSlip(recs[+sl.dataset.slip]);
     const g = e.target.closest('[data-go]');
     if (g) { $('plate').value = recs[+g.dataset.go].plate; clearOcrInfo(); document.querySelector('[data-tab=main]').click(); refreshMain(); return; }
     const it = e.target.closest('.item'); if (it) openEdit(+it.dataset.i);
@@ -475,7 +485,7 @@
   $('ocrChips').addEventListener('click', e => { const c = e.target.closest('[data-t]'); if (!c) return; $('plate').value = PlateOCR.parsePlate(c.dataset.t) || c.dataset.t; refreshMain(); });
 
   /* ---------- เริ่มต้น ---------- */
-  function renderAll() { renderStats(); renderParkList(); refreshMain(); if ($('tab-list').classList.contains('active')) renderList(); if ($('tab-sum').classList.contains('active')) renderSummary(); }
+  function renderAll() { renderStats(); renderParkList(); renderRecent(); refreshMain(); if ($('tab-list').classList.contains('active')) renderList(); if ($('tab-sum').classList.contains('active')) renderSummary(); }
   function tick() { $('clock').innerHTML = new Date().toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short', year: '2-digit' }) + '<br>' + new Date().toLocaleTimeString('th-TH', { hour12: false }); if (!$('chkManual').checked) refreshMain(); }
   $('ver').textContent = VER;
   [['hProj', 'sProj', 'proj'], ['hPrep', 'sPrep', 'prep'], ['hAppr', 'sAppr', 'appr']].forEach(([a, b, k]) => { $(a).value = $(b).value = set[k] || ''; });
