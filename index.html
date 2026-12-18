@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1e3a8a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>บันทึกรถเข้า-ออก</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">🚗 บันทึกรถเข้า-ออก <small id="ver"></small></div>
+  <div id="clock" class="clock"></div>
+</header>
+
+<main>
+  <!-- ===== หน้าหลัก ===== -->
+  <section id="tab-main" class="tab active">
+    <div id="backupBanner" class="banner" hidden>
+      <span>ยังไม่ได้ส่งออกข้อมูลสำรอง</span>
+      <button id="bnExport" class="btn small amber">ส่งออกเลย</button>
+      <button id="bnClose" class="x" aria-label="ปิด">✕</button>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="stPark">0</b><span>จอดอยู่ (คัน)</span></div>
+      <div class="stat"><b id="stOut">0</b><span>ออกวันนี้ (คัน)</span></div>
+      <div class="stat"><b id="stCash">0</b><span>เงินวันนี้ (บาท)</span></div>
+    </div>
+
+    <div class="card">
+      <label class="lbl" for="plate">ทะเบียนรถ</label>
+      <div class="row">
+        <input id="plate" class="plate" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="เช่น 1กข 1234">
+        <button id="btnClear" class="btn ghost icon" aria-label="ล้าง">✕</button>
+      </div>
+      <button id="btnScan" class="btn primary big">📷 สแกนป้ายทะเบียน</button>
+      <div id="ocrInfo" class="ocrinfo" hidden>
+        <img id="ocrThumb" alt="">
+        <div class="ocrtxt">
+          <div id="ocrProv" class="prov"></div>
+          <div id="ocrWarn" class="warn" hidden></div>
+          <div id="ocrChips" class="chips"></div>
+        </div>
+      </div>
+      <div id="sugg" class="chips sugg" hidden></div>
+
+      <div class="timebox">
+        <div>เวลา: <b id="tNow"></b></div>
+        <label class="chk"><input id="chkManual" type="checkbox"> ตั้งเวลาเอง</label>
+      </div>
+      <input id="tManual" type="datetime-local" step="1" hidden>
+
+      <div id="matchBox" class="matchbox" hidden></div>
+      <div class="actions">
+        <button id="btnIn" class="btn blue big">บันทึกเข้า</button>
+        <button id="btnOut" class="btn green big" hidden>ยืนยันออก</button>
+      </div>
+      <button id="btnInAnyway" class="btn link" hidden>บันทึกเข้าใหม่ (ทะเบียนซ้ำ)</button>
+    </div>
+
+    <h3 class="sec">รถที่ยังจอดอยู่ <small id="parkCount"></small></h3>
+    <div id="parkList" class="list"></div>
+  </section>
+
+  <!-- ===== รายการ ===== -->
+  <section id="tab-list" class="tab">
+    <div class="row">
+      <select id="fFilter">
+        <option value="park">ยังจอดอยู่</option>
+        <option value="out">ออกแล้ว</option>
+        <option value="all">ทั้งหมด</option>
+      </select>
+      <input id="fSearch" type="search" placeholder="ค้นหาทะเบียน" autocomplete="off">
+    </div>
+    <div id="listCount" class="muted"></div>
+    <div id="allList" class="list"></div>
+  </section>
+
+  <!-- ===== สรุป ===== -->
+  <section id="tab-sum" class="tab">
+    <div class="card">
+      <div class="row">
+        <select id="sType"><option value="day">รายวัน</option><option value="month">รายเดือน</option></select>
+        <input id="sDay" type="date">
+        <input id="sMonth" type="month" hidden>
+      </div>
+      <label class="lbl">ชื่อโครงการ / อาคาร / ลานจอดรถ</label>
+      <input id="hProj" type="text" autocomplete="off">
+      <div class="row2">
+        <div><label class="lbl">ผู้จัดทำ / รปภ. เวร</label><input id="hPrep" type="text" autocomplete="off"></div>
+        <div><label class="lbl">ผู้อนุมัติ</label><input id="hAppr" type="text" autocomplete="off"></div>
+      </div>
+    </div>
+    <div class="tiles">
+      <div class="tile"><b id="sIn">0</b><span>รถเข้า</span></div>
+      <div class="tile"><b id="sOut">0</b><span>รถออก</span></div>
+      <div class="tile"><b id="sPark">0</b><span>ค้างในลาน</span></div>
+    </div>
+    <div class="total">รวมค่าจอดสุทธิ <b id="sCash">0</b> บาท</div>
+    <div class="tablewrap"><table id="sTable"></table></div>
+    <div class="exports">
+      <button id="xPng" class="btn violet">🖼 บันทึกเป็นรูป</button>
+      <button id="xShare" class="btn blue">📤 แชร์รูป (LINE)</button>
+      <button id="xPdf" class="btn red">📄 PDF / พิมพ์</button>
+      <button id="xCsv" class="btn green">📊 Excel (CSV)</button>
+      <button id="xCopy" class="btn gray">📋 คัดลอกข้อความ</button>
+    </div>
+    <div class="muted small">รูปแบ่งหน้าละ 30 แถว • ถ้ามีหลายหน้าจะได้หลายรูป</div>
+  </section>
+
+  <!-- ===== ตั้งค่า ===== -->
+  <section id="tab-set" class="tab">
+    <div class="card">
+      <h3 class="sec">อัตราค่าจอด</h3>
+      <div class="row2">
+        <div><label class="lbl" for="sRate">ราคา / ชม. (บาท)</label><input id="sRate" type="number" inputmode="decimal" min="0" step="1"></div>
+        <div><label class="lbl" for="sFree">ฟรีช่วงแรก (นาที)</label><input id="sFree" type="number" inputmode="numeric" min="0" step="1"></div>
+      </div>
+      <label class="chk"><input id="sDed" type="checkbox"> หักเวลาฟรีออกก่อนคิดเงิน</label>
+      <div class="muted small">ปกติ: เกินเวลาฟรีแล้วคิดตั้งแต่นาทีแรก ปัดเศษชั่วโมงขึ้น</div>
+    </div>
+    <div class="card">
+      <h3 class="sec">ข้อมูล</h3>
+      <button id="dExport" class="btn green wide">ส่งออกข้อมูลทั้งหมด (ParkingLog.csv)</button>
+      <button id="dImport" class="btn blue wide">นำเข้า CSV (รวมกับข้อมูลเดิม)</button>
+      <input id="dFile" type="file" accept=".csv,text/csv" hidden>
+      <div class="row2">
+        <select id="dSnap"></select>
+        <button id="dRestore" class="btn amber">กู้คืน</button>
+      </div>
+      <div class="muted small">แอปสำรองอัตโนมัติรายวัน เก็บ 7 วันล่าสุด (ในมือถือเครื่องนี้) • ข้อมูลอยู่ในเครื่องนี้เท่านั้น ควรส่งออก CSV เก็บไว้เป็นประจำ</div>
+      <button id="dClear" class="btn red wide">ลบข้อมูลทั้งหมด</button>
+    </div>
+    <div class="card muted small" id="about"></div>
+  </section>
+</main>
+
+<nav class="bar">
+  <button data-tab="main" class="on"><i>🚗</i>หน้าหลัก</button>
+  <button data-tab="list"><i>📋</i>รายการ</button>
+  <button data-tab="sum"><i>🧾</i>ใบสรุป</button>
+  <button data-tab="set"><i>⚙️</i>ตั้งค่า</button>
+</nav>
+
+<!-- กล้อง -->
+<div id="cam" class="overlay cam" hidden>
+  <video id="camVideo" playsinline muted autoplay></video>
+  <div id="camGuide" class="guide"></div>
+  <div id="camStatus" class="camstatus">กำลังเปิดกล้อง…</div>
+  <div class="camctl">
+    <button id="camClose" class="btn ghost">ปิด</button>
+    <button id="camShot" class="shutter" aria-label="ถ่าย"></button>
+    <button id="camGallery" class="btn ghost">รูปจากเครื่อง</button>
+  </div>
+  <input id="camFile" type="file" accept="image/*" hidden>
+</div>
+
+<!-- แก้ไขรายการ -->
+<div id="edit" class="overlay" hidden>
+  <div class="sheet">
+    <h3 class="sec">แก้ไขรายการ</h3>
+    <label class="lbl" for="eP">ทะเบียน</label><input id="eP" type="text" autocomplete="off">
+    <label class="lbl" for="eIn">เวลาเข้า</label><input id="eIn" type="datetime-local" step="1">
+    <label class="lbl" for="eOut">เวลาออก (เว้นว่าง = ยังจอดอยู่)</label><input id="eOut" type="datetime-local" step="1">
+    <div id="eInfo" class="muted small"></div>
+    <div class="actions">
+      <button id="eSave" class="btn blue big">บันทึก</button>
+      <button id="eCancel" class="btn gray big">ปิด</button>
+    </div>
+    <div class="actions">
+      <button id="eUndo" class="btn amber" hidden>ยกเลิกการออก</button>
+      <button id="eDel" class="btn red">ลบรายการ</button>
+    </div>
+  </div>
+</div>
+
+<!-- ผลหลังออก -->
+<div id="done" class="overlay" hidden>
+  <div class="sheet center">
+    <div class="okmark">✓</div>
+    <div id="dPlate" class="dplate"></div>
+    <div id="dDur" class="muted"></div>
+    <div class="dfee"><small>ค่าจอด</small><b id="dFee">0</b><small>บาท</small></div>
+    <div id="dNote" class="muted"></div>
+    <button id="dOk" class="btn green big wide">ตกลง</button>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="vendor/ort.wasm.min.js"></script>
+<script src="js/core.js"></script>
+<script src="js/ocr.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
