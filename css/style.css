@@ -60,5 +60,6 @@ table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap}th,t
 .camstatus{position:absolute;left:0;right:0;top:calc(10px + env(safe-area-inset-top));text-align:center;color:#fff;font-size:15px;text-shadow:0 1px 3px #000;padding:0 12px}
 .camctl{position:absolute;left:0;right:0;bottom:calc(18px + env(safe-area-inset-bottom));display:flex;justify-content:space-around;align-items:center}
 .shutter{width:72px;height:72px;border-radius:50%;border:5px solid #fff;background:#ef4444}.shutter:active{background:#b91c1c}
+.viewer img{width:100%;border-radius:8px;margin:8px 0;max-height:68vh;object-fit:contain;background:#000}
 .toast{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));background:#0f172a;color:#fff;border-radius:12px;padding:12px 14px;z-index:40;text-align:center}
 .toast.err{background:var(--red)}

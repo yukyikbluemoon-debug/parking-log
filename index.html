@@ -43,6 +43,7 @@
           <div id="ocrProv" class="prov"></div>
           <div id="ocrWarn" class="warn" hidden></div>
           <div id="ocrChips" class="chips"></div>
+          <div class="muted small">📷 รูปนี้จะเก็บไว้กับรายการ (มีเวลาบนรูป) เมื่อกดบันทึก</div>
         </div>
       </div>
       <div id="sugg" class="chips sugg" hidden></div>
@@ -124,6 +125,9 @@
       </div>
       <label class="chk"><input id="sDed" type="checkbox"> หักเวลาฟรีออกก่อนคิดเงิน</label>
       <div class="muted small">ปกติ: เกินเวลาฟรีแล้วคิดตั้งแต่นาทีแรก ปัดเศษชั่วโมงขึ้น</div>
+      <label class="lbl" for="sPhDays">เก็บรูปประกอบไว้ (วัน) — รูปเก่ากว่านี้ลบอัตโนมัติ</label>
+      <input id="sPhDays" type="number" inputmode="numeric" min="1" step="1">
+      <div id="phInfo" class="muted small"></div>
     </div>
     <div class="card">
       <h3 class="sec">ข้อมูลหัวใบสรุป (จำไว้ให้)</h3>
@@ -182,6 +186,10 @@
     <label class="lbl" for="eIn">เวลาเข้า</label><input id="eIn" type="datetime-local" step="1">
     <label class="lbl" for="eOut">เวลาออก (เว้นว่าง = ยังจอดอยู่)</label><input id="eOut" type="datetime-local" step="1">
     <div id="eInfo" class="muted small"></div>
+    <div id="ePh" class="actions" hidden>
+      <button id="ePhIn" class="btn ghost" hidden>🖼 รูปตอนเข้า</button>
+      <button id="ePhOut" class="btn ghost" hidden>🖼 รูปตอนออก</button>
+    </div>
     <div class="actions">
       <button id="eSave" class="btn blue big">บันทึก</button>
       <button id="eCancel" class="btn gray big">ปิด</button>
@@ -203,6 +211,15 @@
     <div class="slipwrap"><img id="slipImg" alt="สลิป"></div>
     <div class="actions"><button id="dSave" class="btn violet">🖼 บันทึกรูปสลิป</button><button id="dShare" class="btn blue">📤 แชร์</button></div>
     <button id="dOk" class="btn green big wide">ตกลง</button>
+  </div>
+</div>
+
+<!-- ดูรูปประกอบ -->
+<div id="viewer" class="overlay" hidden>
+  <div class="sheet center viewer">
+    <div id="vCap" class="muted"></div>
+    <img id="vImg" alt="รูปประกอบ">
+    <div class="actions"><button id="vSave" class="btn violet">บันทึกรูป</button><button id="vClose" class="btn gray">ปิด</button></div>
   </div>
 </div>
 
