@@ -51,7 +51,9 @@ table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap}th,t
 .overlay{position:fixed;inset:0;background:rgba(15,23,42,.6);z-index:20;display:flex;align-items:flex-end;justify-content:center}
 .sheet{background:#fff;width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto}
 .sheet.center{text-align:center}.okmark{width:64px;height:64px;border-radius:50%;background:var(--green);color:#fff;font-size:38px;line-height:64px;margin:0 auto 6px}
-.dplate{font-size:30px;font-weight:700}.dfee{margin:10px 0}.dfee b{font-size:64px;color:#92400e;margin:0 8px}
+.dtop{display:flex;align-items:center;gap:12px;text-align:left}.dtop .okmark{margin:0;flex:none;width:52px;height:52px;line-height:52px;font-size:30px}
+.dplate{font-size:26px;font-weight:700}.dfee{margin:6px 0}.dfee b{font-size:52px;color:#92400e;margin:0 8px}
+.slipwrap{margin:10px 0}.slipwrap img{width:100%;max-width:380px;border:1px solid var(--line);border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.15)}
 .overlay.cam{background:#000;align-items:stretch;flex-direction:column}
 .cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .guide{position:absolute;left:5%;width:90%;top:30%;height:30%;border:3px solid #fbbf24;border-radius:14px;box-shadow:0 0 0 9999px rgba(0,0,0,.45)}

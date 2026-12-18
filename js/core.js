@@ -38,6 +38,11 @@
     let s = ''; if (d > 0) s += d + ' วัน '; if (h > 0) s += h + ' ชม. '; if (m > 0 || !s) s += m + ' น.';
     return s.trim();
   }
+  // แบบสลิป: "1 ชั่วโมง 47 นาที 51 วินาที" (มีวันถ้าเกิน 24 ชม.)
+  function fmtDurFull(sec) {
+    const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60), s = Math.floor(sec % 60);
+    return (d > 0 ? d + ' วัน ' : '') + h + ' ชั่วโมง ' + m + ' นาที ' + s + ' วินาที';
+  }
   function fmtBE(s) { return s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + (+s.slice(0, 4) + 543); }
   function fmtShort(s) { return s.slice(8, 10) + '/' + s.slice(5, 7) + ' ' + s.slice(11, 16); }
   function plateKey(p) { return String(p || '').replace(/[\s\-.]/g, '').toUpperCase(); }
@@ -155,6 +160,6 @@
     return t;
   }
 
-  return { CSV_HEAD, TH_MONTH, COLS, fmtStamp, parseStamp, validStamp, diffSec, fromLocalInput, toLocalInput, calcFee, fmtMoney, fmtDur, fmtDurTH, fmtBE, fmtShort,
+  return { CSV_HEAD, TH_MONTH, COLS, fmtStamp, parseStamp, validStamp, diffSec, fromLocalInput, toLocalInput, calcFee, fmtMoney, fmtDur, fmtDurTH, fmtDurFull, fmtBE, fmtShort,
     plateKey, lev, toCSV, fromCSV, buildReport, cells, blank, reportText, reportCSV, reportHTML };
 });

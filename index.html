@@ -129,7 +129,11 @@
         <div><label class="lbl" for="sPrep">ผู้จัดทำ / รปภ. เวร</label><input id="sPrep" type="text" autocomplete="off"></div>
         <div><label class="lbl" for="sAppr">ผู้อนุมัติ</label><input id="sAppr" type="text" autocomplete="off"></div>
       </div>
-      <div class="muted small">บันทึกอัตโนมัติ ใช้ในใบสรุปทุกครั้ง (แก้ได้จากหน้า "ใบสรุป" เช่นกัน)</div>
+      <div class="row2">
+        <div><label class="lbl" for="sSlipT">หัวสลิป</label><input id="sSlipT" type="text" autocomplete="off"></div>
+        <div><label class="lbl" for="sSlipF">ท้ายสลิป</label><input id="sSlipF" type="text" autocomplete="off"></div>
+      </div>
+      <div class="muted small">บันทึกอัตโนมัติ ใช้ในใบสรุปและสลิปทุกครั้ง (ชื่อโครงการ/ผู้จัดทำแก้จากหน้า "ใบสรุป" ได้เช่นกัน) • ผู้จัดทำ = ชื่อ "พนักงาน" บนสลิป</div>
     </div>
     <div class="card">
       <h3 class="sec">ข้อมูล</h3>
@@ -180,6 +184,7 @@
       <button id="eCancel" class="btn gray big">ปิด</button>
     </div>
     <div class="actions">
+      <button id="eSlip" class="btn violet" hidden>ดูสลิป</button>
       <button id="eUndo" class="btn amber" hidden>ยกเลิกการออก</button>
       <button id="eDel" class="btn red">ลบรายการ</button>
     </div>
@@ -189,11 +194,11 @@
 <!-- ผลหลังออก -->
 <div id="done" class="overlay" hidden>
   <div class="sheet center">
-    <div class="okmark">✓</div>
-    <div id="dPlate" class="dplate"></div>
-    <div id="dDur" class="muted"></div>
+    <div class="dtop"><span class="okmark">✓</span><div><div id="dPlate" class="dplate"></div><div id="dDur" class="muted"></div></div></div>
     <div class="dfee"><small>ค่าจอด</small><b id="dFee">0</b><small>บาท</small></div>
     <div id="dNote" class="muted"></div>
+    <div class="slipwrap"><img id="slipImg" alt="สลิป"></div>
+    <div class="actions"><button id="dSave" class="btn violet">🖼 บันทึกรูปสลิป</button><button id="dShare" class="btn blue">📤 แชร์</button></div>
     <button id="dOk" class="btn green big wide">ตกลง</button>
   </div>
 </div>

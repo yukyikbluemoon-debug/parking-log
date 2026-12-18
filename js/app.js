@@ -2,13 +2,14 @@
  * ข้อมูลเก็บในเครื่อง (localStorage) • OCR ทะเบียนในเครื่อง (PP-OCRv5 Thai, ONNX) • CSV เข้ากับ ParkingCalc.au3
  *
  * Changelog
+ *   R1.2  สลิปรถออก (รูปแบบตามสลิปจริง) แสดงหลังยืนยันออก ให้ลูกค้าถ่ายรูป / บันทึกรูป / แชร์ / เปิดดูซ้ำจากหน้าแก้ไข; ตั้งหัว-ท้ายสลิปได้
  *   R1.1  เพิ่มช่อง ชื่อโครงการ/ผู้จัดทำ/ผู้อนุมัติ ในหน้าตั้งค่า (จำไว้ ใช้ร่วมกับหน้าใบสรุป)
  *   R1.0  รุ่นแรก: สแกนป้าย (OCR) / พิมพ์ทะเบียน, บันทึกเข้า-ออก, คิดค่าจอด (ฟรีช่วงแรก, ปัดชั่วโมงขึ้น),
  *         รายการ+ค้นหา+แก้ไข, ใบสรุปปิดกะ (รูปแบ่งหน้าละ 30 แถว/PDF/CSV/ข้อความ), สำรองอัตโนมัติรายวัน, ออฟไลน์
  */
 (function () {
   'use strict';
-  const VER = 'R1.1';
+  const VER = 'R1.2';
   const C = window.Core;
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -17,7 +18,7 @@
   /* ---------- ข้อมูล ---------- */
   const K = { recs: 'pl.recs', set: 'pl.set', snap: 'pl.snap.', exp: 'pl.lastExport', banner: 'pl.bannerOff' };
   let recs = [];
-  let set = { rate: 20, free: 15, ded: false, proj: '', prep: '', appr: '' };
+  let set = { rate: 20, free: 15, ded: false, proj: '', prep: '', appr: '', slipT: 'ใบเสร็จรับเงิน', slipF: '** ขอบคุณที่ใช้บริการ **' };
   try { recs = JSON.parse(localStorage.getItem(K.recs) || '[]'); if (!Array.isArray(recs)) recs = []; } catch (e) { recs = []; }
   try { Object.assign(set, JSON.parse(localStorage.getItem(K.set) || '{}')); } catch (e) { /* ใช้ค่าเริ่มต้น */ }
 
@@ -126,13 +127,57 @@
     const f = C.calcFee(sec, +set.rate, +set.free, !!set.ded), old = Object.assign({}, r);
     Object.assign(r, { out: t, sec, hrs: f.hours, rate: +set.rate, free: +set.free, ded: set.ded ? 1 : 0, fee: f.fee });
     if (!save()) { Object.keys(r).forEach(k => delete r[k]); Object.assign(r, old); return; }
-    $('dPlate').textContent = r.plate; $('dDur').textContent = 'เข้า ' + C.fmtShort(r.in) + ' → ออก ' + C.fmtShort(r.out) + ' • จอด ' + C.fmtDur(sec);
-    $('dFee').textContent = C.fmtMoney(f.fee); $('dNote').textContent = f.hours ? 'คิด ' + f.hours + ' ชม. × ' + C.fmtMoney(r.rate) + ' บาท' : 'ฟรี (ไม่เกิน ' + r.free + ' นาที)';
-    $('done').hidden = false;
+    showSlip(r);
     $('plate').value = ''; clearOcrInfo(); renderAll();
   }
   $('btnOut').addEventListener('click', () => { const m = findParked($('plate').value); if (m) doExit(m, curTime()); });
   $('dOk').addEventListener('click', () => { $('done').hidden = true; });
+
+  /* ---------- สลิปรถออก (รูปแบบตามสลิปจริง: วันที่แบบ ค.ศ.) ---------- */
+  let slipCv = null, slipName = 'slip.png';
+  const fmtDMY = s => s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4);
+  function ensureSlipNo(r) {
+    if (r.slip) return r.slip;
+    const d = r.out.slice(0, 10).replace(/\//g, ''); let mx = 0;
+    recs.forEach(x => { if (x.slip && x.slip.indexOf('B' + d) === 0) mx = Math.max(mx, parseInt(x.slip.slice(-3), 10) || 0); });
+    r.slip = 'B' + d + '-' + ('00' + (mx + 1)).slice(-3); save(); return r.slip;
+  }
+  function drawSlip(r) {
+    const F = '"Noto Sans Thai","Sarabun",Tahoma,sans-serif', W = 560, H = 690, S = 2;
+    const cv = document.createElement('canvas'); cv.width = W * S; cv.height = H * S;
+    const g = cv.getContext('2d'); g.scale(S, S); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.textBaseline = 'middle';
+    const ink = '#111';
+    const T = (s, x, y, font, al, maxW) => { g.font = font; g.fillStyle = ink; g.textAlign = al || 'left'; if (maxW) g.fillText(String(s), x, y, maxW); else g.fillText(String(s), x, y); };
+    g.setLineDash([7, 5]); g.strokeStyle = '#555'; g.lineWidth = 1.5; g.strokeRect(24, 22, W - 48, 76); g.setLineDash([]);
+    T(set.proj || 'อาคารจอดรถ', W / 2, 60, 'bold 28px ' + F, 'center', W - 80);
+    T(set.slipT || 'ใบเสร็จรับเงิน', W / 2, 134, '26px ' + F, 'center', W - 60);
+    const L = 214, V = 230, fee = Number(r.fee) || 0;
+    const row = (y, label, val, bold) => { T(label + ' :', L, y, '23px ' + F, 'right'); T(val, V, y, (bold === false ? '' : 'bold ') + '23px ' + F, 'left', W - V - 16); };
+    row(184, 'เลขที่', ensureSlipNo(r));
+    T('วันที่ :', L, 230, '23px ' + F, 'right'); T(fmtDMY(r.out), V, 230, 'bold 23px ' + F, 'left'); T('เวลา :', 372, 230, '23px ' + F, 'left'); T(r.out.slice(11, 19), 442, 230, 'bold 23px ' + F, 'left');
+    row(276, 'พนักงาน', set.prep || '-');
+    row(322, 'ทะเบียนรถ', r.plate);
+    row(368, 'เวลาเข้า', fmtDMY(r.in) + ' ' + r.in.slice(11, 19));
+    row(414, 'เวลาออก', fmtDMY(r.out) + ' ' + r.out.slice(11, 19));
+    row(460, 'รวมเวลา', C.fmtDurFull(r.sec));
+    row(506, 'หมายเหตุ', fee > 0 ? 'ไม่มีส่วนลด' : 'ฟรี (ไม่เกิน ' + Math.round(r.free) + ' นาที)');
+    T('ค่าบริการ :', L, 568, '23px ' + F, 'right'); T(C.fmtMoney(fee), 372, 568, 'bold 46px ' + F, 'right'); T('บาท', 396, 572, '23px ' + F, 'left');
+    T(set.slipF || '', W / 2, 640, '24px ' + F, 'center', W - 60);
+    return cv;
+  }
+  function showSlip(r) {
+    slipCv = drawSlip(r); slipName = 'สลิป_' + r.plate.replace(/\s+/g, '') + '_' + r.slip + '.png';
+    $('slipImg').src = slipCv.toDataURL('image/png');
+    $('dPlate').textContent = r.plate; $('dDur').textContent = 'เข้า ' + C.fmtShort(r.in) + ' → ออก ' + C.fmtShort(r.out) + ' • จอด ' + C.fmtDur(r.sec);
+    $('dFee').textContent = C.fmtMoney(r.fee); $('dNote').textContent = r.hrs ? 'คิด ' + r.hrs + ' ชม. × ' + C.fmtMoney(r.rate) + ' บาท' : 'ฟรี (ไม่เกิน ' + r.free + ' นาที)';
+    $('done').hidden = false; $('done').querySelector('.sheet').scrollTop = 0;
+  }
+  $('dSave').addEventListener('click', async () => { if (slipCv) { download(await toBlob(slipCv), slipName); toast('บันทึกรูปสลิปแล้ว'); } });
+  $('dShare').addEventListener('click', async () => {
+    if (!slipCv) return; const f = new File([await toBlob(slipCv)], slipName, { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: 'สลิปค่าจอดรถ' }); } catch (e) { /* ยกเลิก */ } }
+    else { download(f, slipName); toast('เครื่องนี้แชร์ไฟล์ตรงๆ ไม่ได้ จึงบันทึกรูปให้แทน'); }
+  });
 
   /* ---------- รายการ ---------- */
   function renderList() {
@@ -156,7 +201,7 @@
   function openEdit(i) {
     const r = recs[i]; if (!r) return; editIdx = i;
     $('eP').value = r.plate; $('eIn').value = C.toLocalInput(r.in); $('eOut').value = C.toLocalInput(r.out);
-    $('eUndo').hidden = !r.out;
+    $('eUndo').hidden = !r.out; $('eSlip').hidden = !r.out;
     $('eInfo').textContent = r.out ? 'ถ้าแก้เวลา ระบบคิดค่าจอดใหม่ด้วยอัตราที่บันทึกไว้ตอนออก (' + r.rate + ' บาท/ชม., ฟรี ' + r.free + ' นาที)' : 'ใส่เวลาออกเพื่อบันทึกออก (คิดตามอัตราปัจจุบันในตั้งค่า)';
     $('edit').hidden = false;
   }
@@ -173,13 +218,14 @@
       const sec = C.diffSec(tin, tout); if (sec < 0) { Object.assign(r, old); return toast('เวลาออกน้อยกว่าเวลาเข้า', true); }
       const rate = r.out ? r.rate : +set.rate, free = r.out ? r.free : +set.free, ded = r.out ? !!r.ded : !!set.ded, f = C.calcFee(sec, rate, free, ded);
       Object.assign(r, { out: tout, sec, hrs: f.hours, rate, free, ded: ded ? 1 : 0, fee: f.fee });
-    } else { ['out', 'sec', 'hrs', 'rate', 'free', 'ded', 'fee'].forEach(k => delete r[k]); r.out = ''; }
+    } else { ['out', 'sec', 'hrs', 'rate', 'free', 'ded', 'fee', 'slip'].forEach(k => delete r[k]); r.out = ''; }
     if (!save()) { Object.keys(r).forEach(k => delete r[k]); Object.assign(r, old); return; }
     $('edit').hidden = true; toast('แก้ไขแล้ว'); renderAll();
   });
+  $('eSlip').addEventListener('click', () => { const r = recs[editIdx]; if (r && r.out) { $('edit').hidden = true; showSlip(r); } });
   $('eUndo').addEventListener('click', () => {
     const r = recs[editIdx]; if (!r || !confirm('ยกเลิกการออกของ ' + r.plate + ' ให้กลับเป็นจอดอยู่?')) return;
-    ['sec', 'hrs', 'rate', 'free', 'ded', 'fee'].forEach(k => delete r[k]); r.out = '';
+    ['sec', 'hrs', 'rate', 'free', 'ded', 'fee', 'slip'].forEach(k => delete r[k]); r.out = '';
     save(); $('edit').hidden = true; toast('ยกเลิกการออกแล้ว'); renderAll();
   });
   $('eDel').addEventListener('click', () => {
@@ -287,10 +333,13 @@
   /* ---------- ตั้งค่า / ข้อมูล ---------- */
   function snapList() { return Object.keys(localStorage).filter(k => k.indexOf(K.snap) === 0).sort().reverse(); }
   function renderSettings() {
+    $('sSlipT').value = set.slipT || ''; $('sSlipF').value = set.slipF || '';
     $('sRate').value = set.rate; $('sFree').value = set.free; $('sDed').checked = !!set.ded;
     $('dSnap').innerHTML = snapList().map(k => { const d = k.slice(K.snap.length); let n = 0; try { n = JSON.parse(localStorage.getItem(k)).length; } catch (e) { /* ignore */ } return '<option value="' + k + '">' + d.slice(6) + '/' + d.slice(4, 6) + '/' + (+d.slice(0, 4) + 543) + ' (' + n + ' รายการ)</option>'; }).join('') || '<option value="">ยังไม่มีสำรอง</option>';
     $('about').innerHTML = 'บันทึกรถเข้า-ออก <b>' + VER + '</b> • รูปแบบ CSV เข้ากันได้กับ ParkingCalc.au3<br>OCR: PaddleOCR PP-OCRv5 (ไทย) ทำงานในเครื่อง ไม่ส่งรูปออกไปที่ใด';
   }
+  $('sSlipT').addEventListener('input', () => { set.slipT = $('sSlipT').value; saveSet(); });
+  $('sSlipF').addEventListener('input', () => { set.slipF = $('sSlipF').value; saveSet(); });
   $('sRate').addEventListener('input', () => { set.rate = Math.max(0, Number($('sRate').value) || 0); saveSet(); refreshMain(); });
   $('sFree').addEventListener('input', () => { set.free = Math.max(0, Number($('sFree').value) || 0); saveSet(); refreshMain(); });
   $('sDed').addEventListener('change', () => { set.ded = $('sDed').checked; saveSet(); refreshMain(); });
