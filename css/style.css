@@ -63,3 +63,27 @@ table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap}th,t
 .viewer img{width:100%;border-radius:8px;margin:8px 0;max-height:68vh;object-fit:contain;background:#000}
 .toast{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));background:#0f172a;color:#fff;border-radius:12px;padding:12px 14px;z-index:40;text-align:center}
 .toast.err{background:var(--red)}
+/* ---- R2.0 โหมดหลายเครื่อง ---- */
+.cbar{display:flex;align-items:center;gap:6px;background:#e0e7ff;padding:6px 10px;}
+.clot{flex:1;min-width:0;text-align:left;background:none;border:0;font:inherit;font-weight:700;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.clot small{font-weight:400;color:var(--gray);margin-left:6px;font-size:12px}
+.cchip{border:0;border-radius:999px;background:#fff;color:var(--ink);padding:5px 10px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;max-width:42vw;overflow:hidden;text-overflow:ellipsis}
+.cchip.adm.on{background:#fde68a;color:#92400e}
+.sdot{width:12px;height:12px;border-radius:50%;background:#94a3b8;flex:none}.sdot.ok{background:#16a34a}.sdot.warn{background:#d97706}.sdot.bad{background:#dc2626}
+.offbar{background:#dc2626;color:#fff;text-align:center;padding:6px 10px;font-size:14px}.offbar.warn{background:#d97706}
+.stick{position:sticky;top:0;z-index:5}
+.top{position:static}
+input.pin{text-align:center;font-size:26px;letter-spacing:6px}
+textarea{width:100%;font:inherit;padding:11px 12px;border:1.5px solid var(--line);border-radius:10px}
+.center{text-align:center}
+.qrcv{width:min(78vw,300px);height:auto;image-rendering:pixelated;border:1px solid var(--line);border-radius:8px;margin:8px auto;display:block}
+.qrleft{text-align:center;font-size:18px;font-weight:700;color:#92400e;margin:4px 0}
+.recov{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:24px;font-weight:700;letter-spacing:1px;text-align:center;background:#fef3c7;border:2px dashed #d97706;border-radius:12px;padding:16px 6px;margin:10px 0;user-select:all;word-break:break-all}
+.scanbox{background:#000;border-radius:12px;overflow:hidden;margin:8px 0}.scanbox video{width:100%;max-height:44vh;object-fit:cover;display:block}
+.stafflist{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.admbox{background:#fffbeb;border:1.5px solid #fcd34d;border-radius:12px;padding:10px;margin-top:10px}.admbox .row2,.admbox .btn.wide{margin-top:8px}
+.audit{border-bottom:1px solid var(--line);padding:8px 0}.audit .sub{font-size:12px;color:var(--gray)}.audit .diff{font-size:13px;background:#f1f5f9;border-radius:6px;padding:4px 6px;margin-top:3px;word-break:break-word}
+.srow{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.item.dead{opacity:.5}
+.btn small{font-weight:400;opacity:.9}
+.bar{grid-template-columns:repeat(auto-fit,minmax(0,1fr))}.bar button[hidden]{display:none}
+.sheet .warn{margin:8px 0}

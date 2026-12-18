@@ -11,10 +11,20 @@
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+<div class="stick">
 <header class="top">
   <div class="brand">🚗 บันทึกรถเข้า-ออก <small id="ver"></small></div>
   <div id="clock" class="clock"></div>
 </header>
+
+<div id="cbar" class="cbar" hidden>
+  <button id="cLot" class="clot" type="button"></button>
+  <button id="cStaff" class="cchip" type="button"></button>
+  <button id="cAdm" class="cchip adm" type="button" aria-label="โหมดผู้ดูแลตู้"></button>
+  <span id="cSync" class="sdot" title="สถานะซิงก์"></span>
+</div>
+<div id="offBar" class="offbar" hidden></div>
+</div>
 
 <main>
   <!-- ===== หน้าหลัก ===== -->
@@ -60,13 +70,15 @@
         <button id="btnOut" class="btn green big" hidden>ยืนยันออก</button>
       </div>
       <button id="btnInAnyway" class="btn link" hidden>บันทึกเข้าใหม่ (ทะเบียนซ้ำ)</button>
+      <button id="btnManualOut" class="btn amber wide" hidden>ไม่พบรถในระบบ — บันทึกออกด้วยมือ</button>
+      <div id="roleNote" class="muted small" hidden></div>
     </div>
 
     <h3 class="sec">รถที่ยังจอดอยู่ <small id="parkCount"></small></h3>
     <div id="parkList" class="list"></div>
 
-    <h3 class="sec">ออกล่าสุด <small>(กด "สลิป" เพื่อดูซ้ำ)</small></h3>
-    <div id="recentList" class="list"></div>
+    <div id="recentWrap"><h3 class="sec">ออกล่าสุด <small>(กด "สลิป" เพื่อดูซ้ำ)</small></h3>
+    <div id="recentList" class="list"></div></div>
   </section>
 
   <!-- ===== รายการ ===== -->
@@ -104,6 +116,7 @@
       <div class="tile"><b id="sPark">0</b><span>ค้างในลาน</span></div>
     </div>
     <div class="total">รวมค่าจอดสุทธิ <b id="sCash">0</b> บาท</div>
+    <div id="sStaff" class="card" hidden></div>
     <div class="tablewrap"><table id="sTable"></table></div>
     <div class="exports">
       <button id="xPng" class="btn violet">🖼 บันทึกเป็นรูป</button>
@@ -117,7 +130,8 @@
 
   <!-- ===== ตั้งค่า ===== -->
   <section id="tab-set" class="tab">
-    <div class="card">
+    <div class="card" id="cloudCard"></div>
+    <div class="card" id="cardRate">
       <h3 class="sec">อัตราค่าจอด</h3>
       <div class="row2">
         <div><label class="lbl" for="sRate">ราคา / ชม. (บาท)</label><input id="sRate" type="number" inputmode="decimal" min="0" step="1"></div>
@@ -129,7 +143,7 @@
       <input id="sPhDays" type="number" inputmode="numeric" min="1" step="1">
       <div id="phInfo" class="muted small"></div>
     </div>
-    <div class="card">
+    <div class="card" id="cardHead">
       <h3 class="sec">ข้อมูลหัวใบสรุป (จำไว้ให้)</h3>
       <label class="lbl" for="sProj">ชื่อโครงการ / อาคาร / ลานจอดรถ</label><input id="sProj" type="text" autocomplete="off">
       <div class="row2">
@@ -142,12 +156,12 @@
       </div>
       <div class="muted small">บันทึกอัตโนมัติ ใช้ในใบสรุปและสลิปทุกครั้ง (ชื่อโครงการ/ผู้จัดทำแก้จากหน้า "ใบสรุป" ได้เช่นกัน) • ผู้จัดทำ = ชื่อ "พนักงาน" บนสลิป</div>
     </div>
-    <div class="card">
+    <div class="card" id="cardData">
       <h3 class="sec">ข้อมูล</h3>
       <button id="dExport" class="btn green wide">ส่งออกข้อมูลทั้งหมด (ParkingLog.csv)</button>
       <button id="dImport" class="btn blue wide">นำเข้า CSV (รวมกับข้อมูลเดิม)</button>
       <input id="dFile" type="file" accept=".csv,text/csv" hidden>
-      <div class="row2">
+      <div class="row2" id="rowSnap">
         <select id="dSnap"></select>
         <button id="dRestore" class="btn amber">กู้คืน</button>
       </div>
@@ -223,9 +237,16 @@
   </div>
 </div>
 
+<!-- หน้าต่างอเนกประสงค์ (PIN / QR / ผู้ดูแลตู้ ฯลฯ) -->
+<div id="sheet" class="overlay" hidden><div id="sheetBody" class="sheet"></div></div>
+
 <div id="toast" class="toast" hidden></div>
 
 <script src="vendor/ort.wasm.min.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="vendor/jsQR.js"></script>
+<script src="js/config.js"></script>
+<script src="js/cloud.js"></script>
 <script src="js/core.js"></script>
 <script src="js/ocr.js"></script>
 <script src="js/app.js"></script>
