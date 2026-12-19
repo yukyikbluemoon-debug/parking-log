@@ -2,6 +2,7 @@
  * ข้อมูลเก็บในเครื่อง (localStorage) • OCR ทะเบียนในเครื่อง (PP-OCRv5 Thai, ONNX) • CSV เข้ากับ ParkingCalc.au3
  *
  * Changelog
+ *   R2.2  กดชัตเตอร์เร็วขึ้น: ใช้ผลที่อ่านอัตโนมัติล่าสุดทันทีแทนการอ่านซ้ำ + โหลดโมเดล OCR รอไว้ตอนเปิดแอป
  *   R2.1  แก้สแกนป้ายช้าในโหมดหลายเครื่อง: หยุดซิงก์ระหว่างเปิดกล้อง + ไม่วาด/เซฟใหม่เมื่อไม่มีข้อมูลเปลี่ยน
  *   R2.0  ใช้หลายเครื่องพร้อมกัน (ออนไลน์ผ่าน Supabase): ขาเข้า/ขาออก/โหมดผู้ดูแลตู้ (PIN), จับคู่เครื่องด้วย QR, ซิงก์รายการ, ประวัติการแก้ไข; โหมดเครื่องเดียวยังใช้ได้เหมือนเดิม
  *   R1.4  เก็บรูปที่ถ่าย (สแกน/เลือกรูป) ไว้กับรายการตอนบันทึกเข้า/ออก พร้อมประทับ ทะเบียน+เวลาที่บันทึก+เวลาถ่ายบนรูป (IndexedDB, ลบอัตโนมัติเกิน N วัน)
@@ -13,7 +14,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'R2.1';
+  const VER = 'R2.2';
   const C = window.Core;
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -520,7 +521,7 @@
   });
 
   /* ---------- กล้อง + OCR ---------- */
-  let ocr = null, ocrLoading = null, stream = null, scanning = false, busy = false, lastAuto = '', stable = 0;
+  let ocr = null, ocrLoading = null, stream = null, scanning = false, busy = false, lastAuto = '', stable = 0, lastRes = null;
   function loadOcr() {
     if (ocr) return Promise.resolve(ocr);
     if (ocrLoading) return ocrLoading;
@@ -570,6 +571,7 @@
         busy = true;
         try {
           const c = guideCrop(v), cv = toCanvas(v, c.x, c.y, c.w, c.h, 960), r = await ocr.read(imgData(cv));
+          lastRes = { r, cv, t: Date.now() };
           if (!scanning) { busy = false; break; }
           if (r.matched && r.conf >= 0.8) {
             camStatus('อ่านได้: ' + r.plate);
@@ -592,9 +594,15 @@
     try { const o = await loadOcr(); while (busy) await sleep(50); busy = true; let r; try { r = await o.read(imgData(cv)); } finally { busy = false; } acceptOcr(r, cv, frame); }
     catch (e) { camStatus('อ่านไม่สำเร็จ: ' + e.message); }
   }
-  $('camShot').addEventListener('click', () => {
+  $('camShot').addEventListener('click', async () => {
     const v = $('camVideo'); if (!v.videoWidth) return toast('กล้องยังไม่พร้อม', true);
-    scanning = false; const fr = grabFrame(v), c = guideCrop(v); readOnce(toCanvas(v, c.x, c.y, c.w, c.h, 960), fr);
+    scanning = false; const fr = grabFrame(v), c = guideCrop(v), cv = toCanvas(v, c.x, c.y, c.w, c.h, 960);
+    camStatus('กำลังอ่านทะเบียน…');
+    // ถ้าตัวอ่านอัตโนมัติเพิ่งอ่านได้ทะเบียน (ไม่เกิน ~1.5 วิ) ใช้ผลนั้นเลย ไม่ต้องอ่านซ้ำ — กดแล้วขึ้นทันที
+    const fresh = () => lastRes && lastRes.r.plate && Date.now() - lastRes.t < 1500;
+    while (busy && !fresh()) await sleep(30);
+    if (fresh()) { const x = lastRes; lastRes = null; return acceptOcr(x.r, cv, fr); }
+    readOnce(cv, fr);
   });
   $('camGallery').addEventListener('click', () => $('camFile').click());
   $('camFile').addEventListener('change', async () => {
@@ -607,6 +615,7 @@
   });
   $('camClose').addEventListener('click', closeCam);
   $('btnScan').addEventListener('click', openCam);
+  setTimeout(() => { if (!ocr) loadOcr().catch(() => {}); }, 3000);   // โหลดโมเดลรอไว้ กดสแกนครั้งแรกจะไม่ต้องรอ
 
   function clearOcrInfo() { $('ocrInfo').hidden = true; pend = null; }
   function acceptOcr(r, cv, frame) {
