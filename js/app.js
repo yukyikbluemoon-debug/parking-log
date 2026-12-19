@@ -2,6 +2,7 @@
  * ข้อมูลเก็บในเครื่อง (localStorage) • OCR ทะเบียนในเครื่อง (PP-OCRv5 Thai, ONNX) • CSV เข้ากับ ParkingCalc.au3
  *
  * Changelog
+ *   R2.6  หลังรีเซ็ตทั้งลาน กลับเป็นโหมดเครื่องเดียวอัตโนมัติ (ติ๊กไว้เป็นค่าเริ่มต้น)
  *   R2.5  เสียง/แฟลช/สั่นตอนถ่าย + รีเซ็ตล้างรายการทั้งลาน (ผู้ดูแลตู้)
  *   R2.4  เครื่องขาออกซ่อนปุ่มสแกนป้าย (สแกนเฉพาะขาเข้า) — ขาออกเลือกทะเบียนจากรายการที่จอดอยู่
  *   R2.3  ข้อความอธิบายบนเครื่องขาออกว่าทำไมไม่มีปุ่มบันทึกเข้า (ต้องเข้าโหมดผู้ดูแลตู้)
@@ -17,7 +18,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'R2.5';
+  const VER = 'R2.6';
   const C = window.Core;
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -1126,13 +1127,15 @@
   }
   function resetLotSheet() {
     openSheet('<h3 class="sec">🗑 ล้างรายการทั้งหมดของลาน</h3><div class="warn">รายการเข้า-ออกทุกคัน ของ<b>ทุกเครื่อง</b> จะถูกลบ (กู้คืนไม่ได้) เหลือไว้: เครื่องที่จับคู่, พนักงาน, ตั้งค่า/อัตรา, PIN และประวัติการแก้ไข (ซึ่งจะบันทึกว่ามีการรีเซ็ต)</div>' +
-      '<div class="muted small">แนะนำให้กด "ส่งออก CSV" ในหน้าตั้งค่าเก็บไว้ก่อน พิมพ์คำว่า <b>ล้าง</b> เพื่อยืนยัน</div><input id="rsT" type="text" autocomplete="off" placeholder="พิมพ์: ล้าง">' +
+      '<label class="chk"><input type="checkbox" id="rsLocal" checked> ล้างเสร็จให้เครื่องนี้<b>กลับเป็นโหมดเครื่องเดียว</b> (เก็บอัตรา/ตั้งค่าไว้)</label>'+'<div class="muted small">แนะนำให้กด "ส่งออก CSV" ในหน้าตั้งค่าเก็บไว้ก่อน พิมพ์คำว่า <b>ล้าง</b> เพื่อยืนยัน</div><input id="rsT" type="text" autocomplete="off" placeholder="พิมพ์: ล้าง">' +
       '<div class="actions"><button id="rsOk" class="btn red big">ล้างทั้งหมด</button><button id="rsNo" class="btn gray big">ยกเลิก</button></div>');
     sq('#rsNo').addEventListener('click', closeSheet);
     sq('#rsOk').addEventListener('click', async () => {
       if (sq('#rsT').value.trim() !== 'ล้าง') return toast('พิมพ์คำว่า ล้าง เพื่อยืนยัน', true);
       const r = await adminCall('lot_reset', { p_staff: staffName() });
-      if (r && r.ok) { recs.forEach(delPhotos); recs = []; save(); Cloud.saveQ([]); Cloud.setSince(null); closeSheet(); toast('ล้างแล้ว ' + r.deleted + ' รายการ'); renderAll(); syncNow(); }
+      if (r && r.ok) { recs.forEach(delPhotos); recs = []; save(); Cloud.saveQ([]); Cloud.setSince(null);
+        if (sq('#rsLocal').checked) { try { localStorage.setItem('pl.set', JSON.stringify(set)); localStorage.removeItem('pl.recs'); } catch (e) {} disconnect(true); return; }
+        closeSheet(); toast('ล้างแล้ว ' + r.deleted + ' รายการ'); renderAll(); syncNow(); }
     });
   }
   function staffListSheet() {
