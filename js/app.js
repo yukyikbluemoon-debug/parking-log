@@ -2,6 +2,7 @@
  * ข้อมูลเก็บในเครื่อง (localStorage) • OCR ทะเบียนในเครื่อง (PP-OCRv5 Thai, ONNX) • CSV เข้ากับ ParkingCalc.au3
  *
  * Changelog
+ *   R2.1  แก้สแกนป้ายช้าในโหมดหลายเครื่อง: หยุดซิงก์ระหว่างเปิดกล้อง + ไม่วาด/เซฟใหม่เมื่อไม่มีข้อมูลเปลี่ยน
  *   R2.0  ใช้หลายเครื่องพร้อมกัน (ออนไลน์ผ่าน Supabase): ขาเข้า/ขาออก/โหมดผู้ดูแลตู้ (PIN), จับคู่เครื่องด้วย QR, ซิงก์รายการ, ประวัติการแก้ไข; โหมดเครื่องเดียวยังใช้ได้เหมือนเดิม
  *   R1.4  เก็บรูปที่ถ่าย (สแกน/เลือกรูป) ไว้กับรายการตอนบันทึกเข้า/ออก พร้อมประทับ ทะเบียน+เวลาที่บันทึก+เวลาถ่ายบนรูป (IndexedDB, ลบอัตโนมัติเกิน N วัน)
  *   R1.3  ปุ่ม "สลิป" ดูสลิปย้อนหลังได้ทันที: ในหน้ารายการ (รถที่ออกแล้ว) และหัวข้อ "ออกล่าสุด" ในหน้าหลัก
@@ -12,7 +13,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'R2.0';
+  const VER = 'R2.1';
   const C = window.Core;
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -661,6 +662,8 @@
     recs = recs.filter(r => cl.role === 'in' ? (r.inDev === cl.devId && r.in >= cIn) : (!r.out || r.out >= cOut));
   }
   function applyServerSettings(res) {
+    const sig = JSON.stringify([res.settings, res.staff, res.lot_name, res.device]);
+    if (sig === lastSig) return; lastSig = sig;
     if (res.settings && !settingsT) {
       const st = res.settings;
       ['rate', 'free'].forEach(k => { if (st[k] != null) set[k] = +st[k]; });
@@ -681,19 +684,21 @@
       res.records.forEach(s => { if (s.del || pend.has(s.id)) return; const n = mapRec(s), o = old.get(s.id); if (o) { if (o.phIn) n.phIn = o.phIn; if (o.phOut && n.out) n.phOut = o.phOut; } recs.push(n); });
       recs = recs.concat(keep);
     } else res.records.forEach(s => { if (!pend.has(s.id)) mergeServer(s); });
-    prune(); applyServerSettings(res); save();
+    prune(); applyServerSettings(res); if (full || res.records.length) { save(); dirty = true; }
   }
 
   /* ---------- ซิงก์ ---------- */
   function setOnline(v) { online = v; renderCloudUi(); }
-  async function syncNow() {
+  async function syncNow(force) {
     if (!CLOUD || revoked) return;
+    if (force !== true && !$('cam').hidden) return;      // ระหว่างสแกนป้าย ไม่รบกวนเครื่อง (กันช้า)
     if (syncing) { kickAgain = true; return; }
     syncing = true;
     try {
       const fl = await Cloud.flush(cl.token, onOpResult, nowStamp);
       if (fl.unauthorized) return handleRevoked();
       if (fl.net) { setOnline(false); return; }
+      if (fl.sent) dirty = true;
       const since = needFull ? null : Cloud.getSince(); needFull = false;
       const res = await Cloud.pull(cl.token, since);
       const wasAdm = !!cl.admin; cl.admin = !!res.admin;
@@ -705,7 +710,8 @@
     } catch (e) {
       if (e.code === '28000') handleRevoked(); else if (e.net) online = false; else { online = false; console.warn('sync', e); }
     } finally {
-      syncing = false; renderAll(); if ($('tab-set').classList.contains('active')) renderCloudCard();
+      syncing = false;
+      if (dirty) { dirty = false; renderAll(); if ($('tab-set').classList.contains('active')) renderCloudCard(); } else renderCloudUi();
       if (kickAgain) { kickAgain = false; setTimeout(syncNow, 50); }
     }
   }
@@ -843,7 +849,7 @@
   }
 
   /* ---------- พนักงาน (ชื่อที่ขึ้นบนสลิป/ประวัติ) ---------- */
-  let staffAsked = false;
+  let staffAsked = false, lastSig = '', dirty = false;
   function promptStaffOnce() { if (staffAsked) return; staffAsked = true; if ((cl.staff || []).length) pickStaff(true); else { cl.staffName = cl.devName; saveCl(); } }
   function pickStaff(first) {
     const list = cl.staff || [];
@@ -1113,7 +1119,7 @@
 
   /* ---------- วนซ้ำ: ซิงก์ / ล็อกผู้ดูแลเมื่อไม่ได้ใช้ ---------- */
   function startCloudLoops() {
-    setInterval(() => { if (!document.hidden) syncNow(); }, 4000);
+    setInterval(() => { if (!document.hidden) syncNow(); }, 5000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
     window.addEventListener('online', syncNow); window.addEventListener('offline', () => setOnline(false));
     setInterval(() => {
