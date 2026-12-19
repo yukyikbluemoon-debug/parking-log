@@ -2,6 +2,7 @@
  * ข้อมูลเก็บในเครื่อง (localStorage) • OCR ทะเบียนในเครื่อง (PP-OCRv5 Thai, ONNX) • CSV เข้ากับ ParkingCalc.au3
  *
  * Changelog
+ *   R2.4  เครื่องขาออกซ่อนปุ่มสแกนป้าย (สแกนเฉพาะขาเข้า) — ขาออกเลือกทะเบียนจากรายการที่จอดอยู่
  *   R2.3  ข้อความอธิบายบนเครื่องขาออกว่าทำไมไม่มีปุ่มบันทึกเข้า (ต้องเข้าโหมดผู้ดูแลตู้)
  *   R2.2  กดชัตเตอร์เร็วขึ้น: ใช้ผลที่อ่านอัตโนมัติล่าสุดทันทีแทนการอ่านซ้ำ + โหลดโมเดล OCR รอไว้ตอนเปิดแอป
  *   R2.1  แก้สแกนป้ายช้าในโหมดหลายเครื่อง: หยุดซิงก์ระหว่างเปิดกล้อง + ไม่วาด/เซฟใหม่เมื่อไม่มีข้อมูลเปลี่ยน
@@ -15,7 +16,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'R2.3';
+  const VER = 'R2.4';
   const C = window.Core;
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -106,7 +107,9 @@
     $('stPark').textContent = parked().length; $('stOut').textContent = out; $('stCash').textContent = C.fmtMoney(cash);
   }
   function renderParkList() {
-    const list = parked().sort((a, b) => (a.in < b.in ? 1 : -1));
+    let list = parked().sort((a, b) => (a.in < b.in ? 1 : -1));
+    const fq = !canEnter() ? C.plateKey($('plate').value || '') : '';      // เครื่องขาออก: พิมพ์บางส่วนของทะเบียนเพื่อกรองรายการ
+    if (fq) list = list.filter(r => C.plateKey(r.plate).indexOf(fq) >= 0);
     $('parkCount').textContent = list.length ? '(' + list.length + ' คัน)' : '';
     const now = C.fmtStamp(new Date());
     $('parkList').innerHTML = list.length ? list.map(r => {
@@ -150,6 +153,7 @@
       }
     } else box.hidden = true;
     $('btnOut').hidden = !m || !canExit(); $('btnInAnyway').hidden = !m || CLOUD || !canEnter(); $('btnIn').hidden = !!m || !canEnter();
+    if (!canEnter()) renderParkList();
     $('btnManualOut').hidden = !(CLOUD && canExit() && !m && plate);
     const rn = $('roleNote');
     if (m && !canExit()) { rn.hidden = false; rn.textContent = 'ทะเบียนนี้บันทึกเข้าไว้แล้ว — เครื่องขาเข้าบันทึกออกไม่ได้'; }
@@ -616,7 +620,7 @@
   });
   $('camClose').addEventListener('click', closeCam);
   $('btnScan').addEventListener('click', openCam);
-  setTimeout(() => { if (!ocr) loadOcr().catch(() => {}); }, 3000);   // โหลดโมเดลรอไว้ กดสแกนครั้งแรกจะไม่ต้องรอ
+  setTimeout(() => { if (!ocr && canEnter()) loadOcr().catch(() => {}); }, 3000);   // โหลดโมเดลรอไว้ กดสแกนครั้งแรกจะไม่ต้องรอ
 
   function clearOcrInfo() { $('ocrInfo').hidden = true; pend = null; }
   function acceptOcr(r, cv, frame) {
@@ -830,6 +834,7 @@
     $('chkManual').closest('label').hidden = !canFull();
     if (!canFull() && $('chkManual').checked) { $('chkManual').checked = false; $('tManual').hidden = true; }
     $('recentWrap').hidden = role() === 'in';
+    $('btnScan').hidden = !canEnter();               // เครื่องขาออกไม่ต้องสแกน: เลือกทะเบียนจากรายการที่จอดอยู่
     document.querySelector('.bar [data-tab=sum]').hidden = role() === 'in';
     if (!CLOUD) { cb.hidden = true; ob.hidden = true; return; }
     cb.hidden = false;
