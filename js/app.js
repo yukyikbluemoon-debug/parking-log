@@ -2,6 +2,7 @@
  * ข้อมูลเก็บในเครื่อง (localStorage) • OCR ทะเบียนในเครื่อง (PP-OCRv5 Thai, ONNX) • CSV เข้ากับ ParkingCalc.au3
  *
  * Changelog
+ *   R2.3  ข้อความอธิบายบนเครื่องขาออกว่าทำไมไม่มีปุ่มบันทึกเข้า (ต้องเข้าโหมดผู้ดูแลตู้)
  *   R2.2  กดชัตเตอร์เร็วขึ้น: ใช้ผลที่อ่านอัตโนมัติล่าสุดทันทีแทนการอ่านซ้ำ + โหลดโมเดล OCR รอไว้ตอนเปิดแอป
  *   R2.1  แก้สแกนป้ายช้าในโหมดหลายเครื่อง: หยุดซิงก์ระหว่างเปิดกล้อง + ไม่วาด/เซฟใหม่เมื่อไม่มีข้อมูลเปลี่ยน
  *   R2.0  ใช้หลายเครื่องพร้อมกัน (ออนไลน์ผ่าน Supabase): ขาเข้า/ขาออก/โหมดผู้ดูแลตู้ (PIN), จับคู่เครื่องด้วย QR, ซิงก์รายการ, ประวัติการแก้ไข; โหมดเครื่องเดียวยังใช้ได้เหมือนเดิม
@@ -14,7 +15,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'R2.2';
+  const VER = 'R2.3';
   const C = window.Core;
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -152,7 +153,7 @@
     $('btnManualOut').hidden = !(CLOUD && canExit() && !m && plate);
     const rn = $('roleNote');
     if (m && !canExit()) { rn.hidden = false; rn.textContent = 'ทะเบียนนี้บันทึกเข้าไว้แล้ว — เครื่องขาเข้าบันทึกออกไม่ได้'; }
-    else if (!m && plate && !canEnter()) { rn.hidden = false; rn.textContent = 'ไม่พบทะเบียนนี้ในรายการจอดอยู่ — ลองแตะรถใกล้เคียงด้านบน หรือบันทึกออกด้วยมือ'; }
+    else if (!m && plate && !canEnter()) { rn.hidden = false; rn.textContent = 'เครื่องนี้เป็นเครื่องขาออก จึงไม่มีปุ่มบันทึกเข้า — ถ้าจะบันทึกเข้าที่เครื่องนี้ ให้กด 🔒 ผู้ดูแลตู้ (ใส่ PIN) • ถ้ารถออกแล้วหาไม่เจอ ใช้ปุ่มส้มบันทึกออกด้วยมือ'; }
     else rn.hidden = true;
   }
   $('plate').addEventListener('input', () => { refreshMain(); });
