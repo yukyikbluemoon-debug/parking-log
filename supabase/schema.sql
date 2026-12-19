@@ -597,3 +597,18 @@ begin
     execute format('grant execute on function %s to anon, authenticated', f.sig);
   end loop;
 end $$;
+
+-- R2.1: ล้างรายการทั้งหมดของลาน (ผู้ดูแลตู้เท่านั้น) — ลบแบบ soft-delete เพื่อให้ทุกเครื่องซิงก์แล้วหายตาม; เครื่อง/ตั้งค่า/ประวัติยังอยู่
+create or replace function public.lot_reset(p_token text, p_staff text default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare d devices; n int;
+begin
+  d := app_private._tok(p_token);
+  perform app_private._need_admin(d);
+  update records set deleted = true where lot_id = d.lot_id and not deleted;
+  get diagnostics n = row_count;
+  perform app_private._aud(d, p_staff, 'reset', null, null, jsonb_build_object('records', n), null);
+  return jsonb_build_object('ok', true, 'deleted', n);
+end $$;
+revoke execute on function public.lot_reset(text, text) from public;
+grant execute on function public.lot_reset(text, text) to anon, authenticated;

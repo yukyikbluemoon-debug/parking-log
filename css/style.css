@@ -87,3 +87,5 @@ textarea{width:100%;font:inherit;padding:11px 12px;border:1.5px solid var(--line
 .btn small{font-weight:400;opacity:.9}
 .bar{grid-template-columns:repeat(auto-fit,minmax(0,1fr))}.bar button[hidden]{display:none}
 .sheet .warn{margin:8px 0}
+
+.camflash{position:absolute;inset:0;background:#fff;opacity:.9;pointer-events:none;animation:camfl .3s ease-out forwards;z-index:9}@keyframes camfl{to{opacity:0}}

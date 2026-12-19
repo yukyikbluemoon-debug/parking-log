@@ -2,6 +2,7 @@
  * ข้อมูลเก็บในเครื่อง (localStorage) • OCR ทะเบียนในเครื่อง (PP-OCRv5 Thai, ONNX) • CSV เข้ากับ ParkingCalc.au3
  *
  * Changelog
+ *   R2.5  เสียง/แฟลช/สั่นตอนถ่าย + รีเซ็ตล้างรายการทั้งลาน (ผู้ดูแลตู้)
  *   R2.4  เครื่องขาออกซ่อนปุ่มสแกนป้าย (สแกนเฉพาะขาเข้า) — ขาออกเลือกทะเบียนจากรายการที่จอดอยู่
  *   R2.3  ข้อความอธิบายบนเครื่องขาออกว่าทำไมไม่มีปุ่มบันทึกเข้า (ต้องเข้าโหมดผู้ดูแลตู้)
  *   R2.2  กดชัตเตอร์เร็วขึ้น: ใช้ผลที่อ่านอัตโนมัติล่าสุดทันทีแทนการอ่านซ้ำ + โหลดโมเดล OCR รอไว้ตอนเปิดแอป
@@ -16,7 +17,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'R2.4';
+  const VER = 'R2.5';
   const C = window.Core;
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -556,7 +557,7 @@
   const imgData = cv => { const g = cv.getContext('2d', { willReadFrequently: true }), d = g.getImageData(0, 0, cv.width, cv.height); return { data: d.data, width: d.width, height: d.height }; };
 
   async function openCam() {
-    $('cam').hidden = false; camStatus('กำลังเปิดกล้อง…'); lastAuto = ''; stable = 0;
+    $('cam').hidden = false; camStatus('กำลังเปิดกล้อง…'); lastAuto = ''; stable = 0; audioCtx();
     loadOcr().then(() => { if (!$('cam').hidden) camStatus('เล็งป้ายทะเบียนให้อยู่ในกรอบ — อ่านอัตโนมัติ หรือกดปุ่มแดง'); }).catch(e => camStatus('โหลดโมเดล OCR ไม่สำเร็จ: ' + e.message));
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { camStatus('เบราว์เซอร์นี้เปิดกล้องไม่ได้ — ใช้ "รูปจากเครื่อง" แทน'); return; }
     try {
@@ -564,6 +565,23 @@
       const v = $('camVideo'); v.srcObject = stream; await v.play().catch(() => {});
       scanning = true; scanLoop();
     } catch (e) { camStatus('เปิดกล้องไม่ได้ (' + (e.name || e.message) + ') — ใช้ "รูปจากเครื่อง" แทน หรืออนุญาตกล้องในเบราว์เซอร์'); }
+  }
+  /* เสียง + แฟลชวาบ + สั่น ตอนถ่าย/อ่านได้ (สร้างเสียงชัตเตอร์ด้วย WebAudio ไม่ต้องมีไฟล์) */
+  let actx = null;
+  function audioCtx() { try { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) { actx = null; } return actx; }
+  function shutterFx() {
+    try { if (navigator.vibrate) navigator.vibrate(35); } catch (e) { /* ignore */ }
+    const cam = $('cam'), fl = document.createElement('div'); fl.className = 'camflash'; cam.appendChild(fl); setTimeout(() => fl.remove(), 350);
+    const a = audioCtx(); if (!a) return;
+    const click = (t0, f, dur) => {
+      const n = Math.floor(a.sampleRate * dur), buf = a.createBuffer(1, n, a.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+      const src = a.createBufferSource(); src.buffer = buf;
+      const bp = a.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 1.2;
+      const g = a.createGain(); g.gain.setValueAtTime(0.9, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+      src.connect(bp); bp.connect(g); g.connect(a.destination); src.start(t0);
+    };
+    const t = a.currentTime; click(t, 2600, 0.05); click(t + 0.075, 1500, 0.07);
   }
   function closeCam() {
     scanning = false; if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
@@ -581,7 +599,7 @@
           if (r.matched && r.conf >= 0.8) {
             camStatus('อ่านได้: ' + r.plate);
             if (r.plate === lastAuto) stable++; else { lastAuto = r.plate; stable = 1; }
-            if (stable >= 2) { busy = false; acceptOcr(r, cv, grabFrame(v)); return; }
+            if (stable >= 2) { busy = false; shutterFx(); acceptOcr(r, cv, grabFrame(v)); return; }
           } else { lastAuto = ''; stable = 0; camStatus(r.plate ? 'กำลังอ่าน… ' + r.plate : 'เล็งป้ายทะเบียนให้อยู่ในกรอบ'); }
         } catch (e) { camStatus('OCR ผิดพลาด: ' + e.message); await sleep(1000); }
         busy = false;
@@ -601,7 +619,7 @@
   }
   $('camShot').addEventListener('click', async () => {
     const v = $('camVideo'); if (!v.videoWidth) return toast('กล้องยังไม่พร้อม', true);
-    scanning = false; const fr = grabFrame(v), c = guideCrop(v), cv = toCanvas(v, c.x, c.y, c.w, c.h, 960);
+    scanning = false; shutterFx(); const fr = grabFrame(v), c = guideCrop(v), cv = toCanvas(v, c.x, c.y, c.w, c.h, 960);
     camStatus('กำลังอ่านทะเบียน…');
     // ถ้าตัวอ่านอัตโนมัติเพิ่งอ่านได้ทะเบียน (ไม่เกิน ~1.5 วิ) ใช้ผลนั้นเลย ไม่ต้องอ่านซ้ำ — กดแล้วขึ้นทันที
     const fresh = () => lastRes && lastRes.r.plate && Date.now() - lastRes.t < 1500;
@@ -1064,13 +1082,14 @@
       '<div class="row2"><button id="aDevs" class="btn ghost">เครื่องทั้งหมด</button><button id="aAudit" class="btn ghost">ประวัติการแก้ไข</button></div>' +
       '<div class="row2"><button id="aStaff" class="btn ghost">รายชื่อพนักงาน</button><button id="aPin" class="btn ghost">เปลี่ยน PIN</button></div>' +
       (localRecs().length ? '<button id="aImp" class="btn ghost wide">นำเข้าข้อมูลเดิมในเครื่อง (' + localRecs().length + ')</button>' : '') +
+      '<button id="aReset" class="btn red wide">🗑 ล้างรายการทั้งหมดของลาน (รีเซ็ต)</button>' +
       '<button id="aLock" class="btn gray wide">ออกจากโหมดผู้ดูแลตู้</button></div>';
     h += '<button id="ccOff" class="btn red wide">ตัดการเชื่อมต่อเครื่องนี้</button>';
     el.innerHTML = h;
     const on = (id, fn) => { const b = $(id); if (b) b.addEventListener('click', fn); };
     on('ccStaff', () => pickStaff(false)); on('ccAdm', askPin); on('ccOff', () => disconnect(false)); on('aLock', lockAdmin);
     on('aqIn', () => qrCreateSheet('in')); on('aqOut', () => qrCreateSheet('out')); on('aqTemp', () => qrCreateSheet('temp'));
-    on('aDevs', devicesSheet); on('aAudit', auditSheet); on('aStaff', staffListSheet); on('aPin', changePinSheet);
+    on('aReset', resetLotSheet); on('aDevs', devicesSheet); on('aAudit', auditSheet); on('aStaff', staffListSheet); on('aPin', changePinSheet);
     on('aImp', async () => { if (!confirm('นำเข้ารายการเดิมในเครื่องนี้เข้าลานออนไลน์? (รายการที่ทะเบียน+เวลาเข้าซ้ำจะข้าม)')) return; const r = await importLocal(cl.token); if (!r.fail) { toast('นำเข้า ' + r.add + ' รายการ (ข้ามที่ซ้ำ ' + r.skip + ')'); Cloud.setSince(null); syncNow(); } });
   }
   async function devicesSheet() {
@@ -1086,7 +1105,7 @@
     $('sheetBody').querySelectorAll('[data-rev]').forEach(b => b.addEventListener('click', async () => { if (!confirm('ถอนสิทธิ์เครื่องนี้? เครื่องนั้นจะใช้งานต่อไม่ได้ทันที')) return; const r = await adminCall('revoke_device', { p_id: b.dataset.rev }); if (r && r.ok) { toast('ถอนสิทธิ์แล้ว'); devicesSheet(); } }));
     $('sheetBody').querySelectorAll('[data-ext]').forEach(b => b.addEventListener('click', async () => { const r = await adminCall('extend_device', { p_id: b.dataset.ext, p_hours: 2 }); if (r && r.ok) { toast('ต่ออายุอีก 2 ชั่วโมง'); devicesSheet(); } }));
   }
-  const ACT = { edit: 'แก้ไขรายการ', fix_plate: 'แก้ทะเบียน', undo_exit: 'ยกเลิกการออก', delete: 'ลบรายการ', manual_exit: 'ออกด้วยมือ (ไม่มีรายการเข้า)', set_settings: 'แก้ตั้งค่า/อัตรา', import: 'นำเข้าข้อมูล', create_pairing: 'สร้าง QR เครื่องใหม่', change_pin: 'เปลี่ยน PIN', reset_pin: 'ตั้ง PIN ใหม่ด้วยรหัสกู้คืน', revoke_device: 'ถอนสิทธิ์เครื่อง', extend_device: 'ต่ออายุเครื่อง' };
+  const ACT = { edit: 'แก้ไขรายการ', fix_plate: 'แก้ทะเบียน', undo_exit: 'ยกเลิกการออก', delete: 'ลบรายการ', manual_exit: 'ออกด้วยมือ (ไม่มีรายการเข้า)', set_settings: 'แก้ตั้งค่า/อัตรา', import: 'นำเข้าข้อมูล', create_pairing: 'สร้าง QR เครื่องใหม่', change_pin: 'เปลี่ยน PIN', reset_pin: 'ตั้ง PIN ใหม่ด้วยรหัสกู้คืน', revoke_device: 'ถอนสิทธิ์เครื่อง', extend_device: 'ต่ออายุเครื่อง', reset: 'ล้างรายการทั้งหมด' };
   function diffText(a, b) {
     a = a || {}; b = b || {}; const names = { plate: 'ทะเบียน', in: 'เข้า', out: 'ออก', fee: 'ค่าจอด', rate: 'อัตรา', free: 'ฟรี', rec: '', settings: '', staff: 'พนักงาน', name: 'ชื่อลาน' }, out = [];
     ['plate', 'in', 'out', 'fee', 'rate', 'free'].forEach(k => { if (JSON.stringify(a[k]) !== JSON.stringify(b[k]) && (a[k] != null || b[k] != null)) out.push(names[k] + ': ' + (a[k] == null || a[k] === '' ? '—' : a[k]) + ' → ' + (b[k] == null || b[k] === '' ? '—' : b[k])); });
@@ -1104,6 +1123,17 @@
       return '<div class="audit"><div><b>' + esc(ACT[a.action] || a.action) + '</b>' + (a.plate ? ' • ' + esc(a.plate) : '') + '</div><div class="sub">' + esc(t) + ' • ' + esc(a.staff || '-') + ' (' + esc(a.dev_name || '-') + ')</div>' + (diffText(a.before, a.after) ? '<div class="diff">' + esc(diffText(a.before, a.after)) + '</div>' : '') + '</div>';
     }).join('') || '<div class="muted">ยังไม่มีประวัติ</div>') + '<button id="auX" class="btn gray big wide">ปิด</button>');
     sq('#auX').addEventListener('click', closeSheet);
+  }
+  function resetLotSheet() {
+    openSheet('<h3 class="sec">🗑 ล้างรายการทั้งหมดของลาน</h3><div class="warn">รายการเข้า-ออกทุกคัน ของ<b>ทุกเครื่อง</b> จะถูกลบ (กู้คืนไม่ได้) เหลือไว้: เครื่องที่จับคู่, พนักงาน, ตั้งค่า/อัตรา, PIN และประวัติการแก้ไข (ซึ่งจะบันทึกว่ามีการรีเซ็ต)</div>' +
+      '<div class="muted small">แนะนำให้กด "ส่งออก CSV" ในหน้าตั้งค่าเก็บไว้ก่อน พิมพ์คำว่า <b>ล้าง</b> เพื่อยืนยัน</div><input id="rsT" type="text" autocomplete="off" placeholder="พิมพ์: ล้าง">' +
+      '<div class="actions"><button id="rsOk" class="btn red big">ล้างทั้งหมด</button><button id="rsNo" class="btn gray big">ยกเลิก</button></div>');
+    sq('#rsNo').addEventListener('click', closeSheet);
+    sq('#rsOk').addEventListener('click', async () => {
+      if (sq('#rsT').value.trim() !== 'ล้าง') return toast('พิมพ์คำว่า ล้าง เพื่อยืนยัน', true);
+      const r = await adminCall('lot_reset', { p_staff: staffName() });
+      if (r && r.ok) { recs.forEach(delPhotos); recs = []; save(); Cloud.saveQ([]); Cloud.setSince(null); closeSheet(); toast('ล้างแล้ว ' + r.deleted + ' รายการ'); renderAll(); syncNow(); }
+    });
   }
   function staffListSheet() {
     openSheet('<h3 class="sec">รายชื่อพนักงาน</h3><div class="muted small">พิมพ์ชื่อบรรทัดละคน — ใช้เลือกว่าใครรับเงินอยู่ (ขึ้นบนสลิปและประวัติ)</div><textarea id="sfT" rows="6"></textarea><div class="actions"><button id="sfOk" class="btn green big">บันทึก</button><button id="sfNo" class="btn gray big">ปิด</button></div>');
