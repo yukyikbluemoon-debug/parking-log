@@ -30,7 +30,7 @@ create table if not exists public.devices (
   id uuid primary key default gen_random_uuid(),
   lot_id uuid not null references public.lots(id) on delete cascade,
   name text not null,
-  role text not null check (role in ('in','out')),
+  role text not null check (role in ('in','out','both')),
   code text not null,
   token_hash text not null unique,
   created_at timestamptz not null default now(),
@@ -186,10 +186,10 @@ begin
   values (btrim(p_name), crypt(p_pin, gen_salt('bf')), encode(digest(v_rec, 'sha256'), 'hex'), 1)
   returning id into v_lot;
   insert into devices(lot_id, name, role, code, token_hash)
-  values (v_lot, left(coalesce(nullif(btrim(p_device_name), ''), 'ตู้เก็บเงิน'), 40), 'out', 'D1', encode(digest(v_tok, 'sha256'), 'hex'))
+  values (v_lot, left(coalesce(nullif(btrim(p_device_name), ''), 'ตู้เก็บเงิน'), 40), 'both', 'D1', encode(digest(v_tok, 'sha256'), 'hex'))
   returning id into v_dev;
   return jsonb_build_object('ok', true, 'lot_id', v_lot, 'lot_name', btrim(p_name), 'recovery', v_rec,
-                            'token', v_tok, 'device_id', v_dev, 'code', 'D1', 'role', 'out');
+                            'token', v_tok, 'device_id', v_dev, 'code', 'D1', 'role', 'both');
 end $$;
 
 create or replace function public.admin_unlock(p_token text, p_pin text) returns jsonb
@@ -395,7 +395,7 @@ begin
        and ((p_since is null and not r.deleted) or (p_since is not null and r.updated_at > p_since))
        and (v_adm
             or (d.role = 'in' and r.in_dev = d.id and r.tin >= v_cut_in)
-            or (d.role = 'out' and (r.tout is null or r.tout >= v_cut_out)))
+            or (d.role in ('out','both') and (r.tout is null or r.tout >= v_cut_out)))
      order by r.updated_at limit 2000)
   select coalesce(jsonb_agg(app_private._rj(q) order by q.updated_at), '[]'::jsonb), count(*) into v_recs, v_n from q;
   return jsonb_build_object('ok', true, 'now', app_private._fmt(app_private._bkk()), 'srv', now(),
@@ -411,7 +411,7 @@ returns jsonb language plpgsql security definer set search_path = public as $$
 declare d devices; r records; v_plate text; v_tin text; v_manual boolean;
 begin
   d := app_private._tok(p_token);
-  if d.role <> 'in' and not app_private._adm(d) then raise exception 'forbidden' using errcode = '42501'; end if;
+  if d.role not in ('in','both') and not app_private._adm(d) then raise exception 'forbidden' using errcode = '42501'; end if;
   select * into r from records where id = p_id and lot_id = d.lot_id;
   if found then return jsonb_build_object('ok', true, 'rec', app_private._rj(r), 'dup_id', true); end if;
   v_plate := app_private._plate(p_plate);
@@ -452,7 +452,7 @@ declare d devices; r records; l lots; v_tout text; v_sec int; c record; v_adm bo
 begin
   d := app_private._tok(p_token);
   v_adm := app_private._adm(d);
-  if d.role <> 'out' and not v_adm then raise exception 'forbidden' using errcode = '42501'; end if;
+  if d.role not in ('out','both') and not v_adm then raise exception 'forbidden' using errcode = '42501'; end if;
   select * into l from lots where id = d.lot_id;
   select * into r from records where id = p_id and lot_id = d.lot_id for update;
   if not found then
@@ -612,3 +612,7 @@ begin
 end $$;
 revoke execute on function public.lot_reset(text, text) from public;
 grant execute on function public.lot_reset(text, text) to anon, authenticated;
+
+-- R2.7: บทบาท 'both' (เข้า+ออก) สำหรับเครื่องหลัก
+alter table public.devices drop constraint if exists devices_role_check;
+alter table public.devices add constraint devices_role_check check (role in ('in','out','both'));

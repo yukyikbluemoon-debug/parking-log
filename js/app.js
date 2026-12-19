@@ -2,6 +2,7 @@
  * ข้อมูลเก็บในเครื่อง (localStorage) • OCR ทะเบียนในเครื่อง (PP-OCRv5 Thai, ONNX) • CSV เข้ากับ ParkingCalc.au3
  *
  * Changelog
+ *   R2.7  เครื่องหลัก=เข้า+ออก (role both) • PIN ผู้ดูแลตู้ในโหมดเครื่องเดียว • สร้าง QR จากโหมดเครื่องเดียว • รูปมีกรอบทึบ+แถบเวลาใต้รูป
  *   R2.6  หลังรีเซ็ตทั้งลาน กลับเป็นโหมดเครื่องเดียวอัตโนมัติ (ติ๊กไว้เป็นค่าเริ่มต้น)
  *   R2.5  เสียง/แฟลช/สั่นตอนถ่าย + รีเซ็ตล้างรายการทั้งลาน (ผู้ดูแลตู้)
  *   R2.4  เครื่องขาออกซ่อนปุ่มสแกนป้าย (สแกนเฉพาะขาเข้า) — ขาออกเลือกทะเบียนจากรายการที่จอดอยู่
@@ -18,7 +19,7 @@
  */
 (function () {
   'use strict';
-  const VER = 'R2.6';
+  const VER = 'R2.7';
   const C = window.Core;
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -81,7 +82,10 @@
   const role = () => !CLOUD ? 'local' : (adminOn() ? 'admin' : cl.role);
   const canEnter = () => role() !== 'out';
   const canExit = () => role() !== 'in';
-  const canFull = () => role() === 'local' || role() === 'admin';        // แก้เวลา/ลบ/ยกเลิกออก/ตั้งอัตรา
+  const LPK = 'pl.lpin'; let lAdm = false, lAct = 0;                       // PIN ผู้ดูแลตู้ของโหมดเครื่องเดียว (เก็บเฉพาะแฮช)
+  const lpin = () => { try { return JSON.parse(localStorage.getItem(LPK) || 'null'); } catch (e) { return null; } };
+  const localLocked = () => !CLOUD && !!lpin() && !lAdm;
+  const canFull = () => role() === 'admin' || (role() === 'local' && !localLocked());        // แก้เวลา/ลบ/ยกเลิกออก/ตั้งอัตรา
   const myDev = () => (CLOUD ? cl.devId : '');
   const staffName = () => (CLOUD ? (cl.staffName || cl.devName || '') : (set.prep || ''));
   function canFixPlate(r) {
@@ -349,15 +353,15 @@
   let pend = null, viewUrl = null, viewBlob = null, viewName = 'photo.jpg';
   function takePend() { const p = pend; pend = null; return p; }
   function evidence(frame, plate, kind, stamp, taken) {
-    const cv = document.createElement('canvas'); cv.width = frame.width; cv.height = frame.height;
-    const g = cv.getContext('2d'); g.drawImage(frame, 0, 0);
-    const F = '"Noto Sans Thai","Sarabun",Tahoma,sans-serif', fs = Math.max(16, Math.round(cv.width / 26)), pad = Math.round(fs * 0.45), bh = Math.round(fs * 2.3 + pad * 2);
-    g.fillStyle = 'rgba(0,0,0,.68)'; g.fillRect(0, cv.height - bh, cv.width, bh); g.textBaseline = 'middle'; g.textAlign = 'left';
+    const W = frame.width, H = frame.height, F = '"Noto Sans Thai","Sarabun",Tahoma,sans-serif', fs = Math.max(16, Math.round(W / 26)), pad = Math.round(fs * 0.45), bd = Math.max(6, Math.round(W / 90)), bh = Math.round(fs * 2.3 + pad * 2);
+    const cv = document.createElement('canvas'); cv.width = W + 2 * bd; cv.height = H + bd + bh;     // กรอบทึบรอบรูป + แถบข้อความทึบใต้รูป (ไม่บังภาพ)
+    const g = cv.getContext('2d'); g.fillStyle = '#111827'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(frame, bd, bd);
+    const y0 = bd + H, x0 = bd + pad, mw = W - 2 * pad; g.textBaseline = 'middle'; g.textAlign = 'left';
     g.fillStyle = '#fff'; g.font = 'bold ' + fs + 'px ' + F;
-    g.fillText(plate + '  •  ' + (kind === 'in' ? 'เข้า ' : 'ออก ') + fmtDMY(stamp) + ' ' + stamp.slice(11, 19), pad, cv.height - bh + pad + fs / 2, cv.width - 2 * pad);
+    g.fillText(plate + '  •  ' + (kind === 'in' ? 'เข้า ' : 'ออก ') + fmtDMY(stamp) + ' ' + stamp.slice(11, 19), x0, y0 + pad + fs / 2, mw);
     const tk = C.fmtStamp(taken || new Date());
     g.fillStyle = '#fde68a'; g.font = Math.round(fs * 0.8) + 'px ' + F;
-    g.fillText('ถ่ายภาพ ' + fmtDMY(tk) + ' ' + tk.slice(11, 19), pad, cv.height - pad - fs * 0.45, cv.width - 2 * pad);
+    g.fillText('ถ่ายภาพ ' + fmtDMY(tk) + ' ' + tk.slice(11, 19), x0, y0 + bh - pad - fs * 0.45, mw);
     return new Promise(res => cv.toBlob(res, 'image/jpeg', 0.65));
   }
   async function attachPhoto(r, kind, p) {
@@ -665,7 +669,7 @@
   let syncing = false, kickAgain = false, online = true, needFull = false, revoked = false;
   let lastAct = Date.now(), lastTouch = 0, settingsT = null, qrTimer = null, scanStream = null, scanOn = false;
   const nowStamp = () => C.fmtStamp(new Date());
-  const roleLabel = r => ({ in: 'ขาเข้า', out: 'ขาออก', admin: 'ผู้ดูแลตู้', local: 'เครื่องเดียว' })[r] || r;
+  const roleLabel = r => ({ in: 'ขาเข้า', out: 'ขาออก', both: 'เข้า+ออก', admin: 'ผู้ดูแลตู้', local: 'เครื่องเดียว' })[r] || r;
   const saveCl = () => { if (CLOUD) Cloud.setCfg(Object.assign({}, cl, { admin: false })); };
   const errMsg = e => (e && (e.message || e.code)) || 'ไม่ทราบสาเหตุ';
 
@@ -706,7 +710,7 @@
     }
     if (Array.isArray(res.staff)) cl.staff = res.staff;
     if (res.lot_name) cl.lotName = res.lot_name;
-    if (res.device) { cl.devName = res.device.name || cl.devName; cl.expires = res.device.expires_at || null; }
+    if (res.device) { if (res.device.role) cl.role = res.device.role; cl.devName = res.device.name || cl.devName; cl.expires = res.device.expires_at || null; }
     saveCl();
   }
   function applyPull(res, full) {
@@ -847,7 +851,7 @@
 
   /* ---------- UI สถานะ / บทบาท ---------- */
   function renderCloudUi() {
-    ['in', 'out', 'admin', 'local'].forEach(x => document.body.classList.toggle('r-' + x, role() === x));
+    ['in', 'out', 'both', 'admin', 'local'].forEach(x => document.body.classList.toggle('r-' + x, role() === x));
     document.body.classList.toggle('cloud', CLOUD);
     const cb = $('cbar'), ob = $('offBar');
     $('chkManual').closest('label').hidden = !canFull();
@@ -855,7 +859,11 @@
     $('recentWrap').hidden = role() === 'in';
     $('btnScan').hidden = !canEnter();               // เครื่องขาออกไม่ต้องสแกน: เลือกทะเบียนจากรายการที่จอดอยู่
     document.querySelector('.bar [data-tab=sum]').hidden = role() === 'in';
-    if (!CLOUD) { cb.hidden = true; ob.hidden = true; return; }
+    if (!CLOUD) {
+      cb.hidden = true; ob.hidden = true;
+      const lk = localLocked(); ['sRate', 'sFree', 'sDed', 'sProj', 'sAppr', 'sSlipT', 'sSlipF', 'hProj', 'hAppr', 'dClear', 'dImport'].forEach(id => { const x = $(id); if (x) x.disabled = lk; });
+      return;
+    }
     cb.hidden = false;
     $('cLot').innerHTML = esc(cl.lotName || 'ลานจอดรถ') + '<small>' + esc(roleLabel(role()) + ' • ' + cl.code + (cl.expires ? ' • หมดอายุ ' + C.fmtShort(C.fmtStamp(new Date(cl.expires))) : '')) + '</small>';
     $('cStaff').textContent = '👤 ' + (staffName() || 'ตั้งชื่อ');
@@ -900,6 +908,36 @@
 
   /* ---------- โหมดผู้ดูแลตู้ (PIN) ---------- */
   $('cAdm').addEventListener('click', () => { if (adminOn()) lockAdmin(); else askPin(); });
+  /* ---------- PIN ผู้ดูแลตู้ ของโหมดเครื่องเดียว (เก็บแฮชในเครื่อง) ---------- */
+  async function hashPin(pin, salt) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + ':' + pin)); return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join(''); }
+  function lockLocal() { if (CLOUD || !lAdm) return; lAdm = false; renderAll(); renderCloudCard(); toast('ล็อกโหมดผู้ดูแลตู้แล้ว'); }
+  function localPinSheet(mode, after) {
+    const setting = mode === 'set';
+    openSheet('<h3 class="sec">' + (setting ? '🔐 ตั้ง PIN ผู้ดูแลตู้' : '🔐 โหมดผู้ดูแลตู้') + '</h3><div class="muted small">' + (setting ? 'PIN ตัวเลข 4-8 หลัก ใช้ปลดล็อกการแก้วันเวลา / ลบ / ตั้งอัตรา / สร้าง QR' : 'ใส่ PIN เพื่อแก้เวลา / ลบ / ตั้งอัตรา / สร้าง QR โหมดนี้ล็อกเองเมื่อไม่ได้ใช้ 5 นาที') + '</div>' +
+      '<input id="lpA" class="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="PIN 4-8 หลัก">' + (setting ? '<input id="lpB" class="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="PIN อีกครั้ง">' : '') +
+      '<div id="lpE" class="warn" hidden></div><div class="actions"><button id="lpOk" class="btn green big">' + (setting ? 'บันทึก PIN' : 'ปลดล็อก') + '</button><button id="lpNo" class="btn gray big">ยกเลิก</button></div>' +
+      (setting ? '' : '<button id="lpForgot" class="btn link">ลืม PIN?</button>'));
+    const e = m => { sq('#lpE').hidden = false; sq('#lpE').textContent = m; }, A = sq('#lpA'); setTimeout(() => A.focus(), 50);
+    sq('#lpNo').addEventListener('click', closeSheet);
+    const fg = sq('#lpForgot'); if (fg) fg.addEventListener('click', () => { if (!confirm('ลืม PIN: ต้องล้างรายการและข้อมูลทั้งหมดของเครื่องนี้ก่อนจึงจะตั้ง PIN ใหม่ได้ ต้องการต่อไหม?')) return; if (prompt('พิมพ์คำว่า ล้าง เพื่อยืนยัน') !== 'ล้าง') return; recs.forEach(delPhotos); recs = []; save(); localStorage.removeItem(LPK); lAdm = false; closeSheet(); toast('ล้างข้อมูลและ PIN แล้ว'); renderAll(); renderCloudCard(); });
+    const go = async () => {
+      const a = A.value; if (!/^[0-9]{4,8}$/.test(a)) return e('PIN เป็นตัวเลข 4-8 หลัก');
+      if (setting) {
+        if (a !== sq('#lpB').value) return e('PIN ทั้งสองช่องไม่ตรงกัน');
+        const salt = uuid().slice(0, 12); localStorage.setItem(LPK, JSON.stringify({ s: salt, h: await hashPin(a, salt) }));
+        lAdm = true; lAct = Date.now(); closeSheet(); toast('ตั้ง PIN แล้ว — อยู่ในโหมดผู้ดูแลตู้'); renderAll(); renderCloudCard(); if (after) after(); return;
+      }
+      let f = {}; try { f = JSON.parse(localStorage.getItem('pl.lfail') || '{}'); } catch (x) { f = {}; }
+      if (f.until && f.until > Date.now()) return e('ใส่ผิดหลายครั้ง — ล็อกไว้ชั่วคราว (ประมาณ ' + Math.ceil((f.until - Date.now()) / 60000) + ' นาที)');
+      const lp = lpin(); if (!lp) { closeSheet(); return; }
+      if (await hashPin(a, lp.s) === lp.h) { localStorage.removeItem('pl.lfail'); lAdm = true; lAct = Date.now(); closeSheet(); toast('เข้าโหมดผู้ดูแลตู้แล้ว'); renderAll(); renderCloudCard(); if (after) after(); return; }
+      f.n = (f.n || 0) + 1; if (f.n >= 5) { f = { n: 0, until: Date.now() + 600000 }; } localStorage.setItem('pl.lfail', JSON.stringify(f)); A.value = '';
+      e(f.until ? 'ใส่ผิด 5 ครั้ง — ล็อก 10 นาที' : 'PIN ไม่ถูกต้อง (เหลืออีก ' + (5 - f.n) + ' ครั้ง)');
+    };
+    sq('#lpOk').addEventListener('click', go); A.addEventListener('keydown', ev => { if (ev.key === 'Enter') go(); });
+  }
+  document.addEventListener('pointerdown', () => { if (!CLOUD && lAdm) lAct = Date.now(); }, true);
+  setInterval(() => { if (!CLOUD && lAdm && Date.now() - lAct > 300000) lockLocal(); }, 15000);
   function askPin() {
     openSheet('<h3 class="sec">🔐 โหมดผู้ดูแลตู้</h3><div class="muted small">ใส่ PIN ของผู้ดูแลตู้ (ผู้รับผิดชอบเรื่องเงิน) เพื่อแก้ไขเวลา / สร้าง QR เครื่องใหม่ / ตั้งอัตรา โหมดนี้ล็อกเองเมื่อไม่ได้ใช้ 5 นาที</div>' +
       '<input id="pinIn" class="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="PIN 4-8 หลัก"><div id="pinErr" class="warn" hidden></div>' +
@@ -1009,7 +1047,7 @@
   /* ---------- สร้างลานจอดรถใหม่ ---------- */
   function localRecs() { try { const a = JSON.parse(localStorage.getItem('pl.recs') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
   function createLotSheet() {
-    openSheet('<h3 class="sec">สร้างลานจอดรถออนไลน์</h3><div class="muted small">เครื่องนี้จะเป็น "ตู้เก็บเงิน" เครื่องแรกของลาน และตั้ง PIN ผู้ดูแลตู้ (ผู้รับผิดชอบเรื่องเงิน) ต้องมีอินเทอร์เน็ต</div>' +
+    openSheet('<h3 class="sec">สร้างลานจอดรถออนไลน์</h3><div class="muted small">เครื่องนี้จะเป็น <b>เครื่องหลัก (บันทึกเข้า+ออกได้)</b> ของลาน และตั้ง PIN ผู้ดูแลตู้ (ใช้แก้เวลา/สร้าง QR จับคู่เครื่องอื่น) ต้องมีอินเทอร์เน็ต รายการที่จดไว้ในเครื่องนี้นำเข้าได้</div>' +
       '<label class="lbl">ชื่อลานจอดรถ</label><input id="clName" type="text" maxlength="60" placeholder="เช่น ลาน 2 ชั้นล่าง">' +
       '<label class="lbl">ชื่อเครื่องนี้</label><input id="clDev" type="text" maxlength="40" value="ตู้เก็บเงิน">' +
       '<label class="lbl">PIN ผู้ดูแลตู้ (ตัวเลข 4-8 หลัก)</label><input id="clP1" class="pin" type="password" inputmode="numeric" maxlength="8">' +
@@ -1022,7 +1060,7 @@
       if (!name) return e('ใส่ชื่อลานจอดรถ'); if (!/^[0-9]{4,8}$/.test(p1)) return e('PIN ต้องเป็นตัวเลข 4-8 หลัก'); if (p1 !== sq('#clP2').value) return e('PIN ทั้งสองช่องไม่ตรงกัน');
       sq('#clOk').disabled = true;
       let r; try { r = await Cloud.rpc('create_lot', { p_name: name, p_pin: p1, p_device_name: dev }); } catch (x) { sq('#clOk').disabled = false; return e(x.net ? 'ไม่มีอินเทอร์เน็ต' : errMsg(x)); }
-      const cfgNew = { token: r.token, devId: r.device_id, code: r.code, role: 'out', devName: dev, lotId: r.lot_id, lotName: r.lot_name, expires: null, staff: [], staffName: '' };
+      const cfgNew = { token: r.token, devId: r.device_id, code: r.code, role: 'both', devName: dev, lotId: r.lot_id, lotName: r.lot_name, expires: null, staff: [], staffName: '' };
       Cloud.setCfg(cfgNew); Cloud.setSince(null); localStorage.setItem(K.mode, 'cloud');
       try { await Cloud.rpc('admin_unlock', { p_token: r.token, p_pin: p1 }); await Cloud.rpc('set_settings', { p_token: r.token, p_settings: { proj: name } }); } catch (x) { /* ตั้งค่าเริ่มต้นไม่ได้ก็ไม่เป็นไร ทำทีหลังได้ */ }
       recoverySheet(r.recovery, r.token);
@@ -1068,9 +1106,16 @@
   function renderCloudCard() {
     const el = $('cloudCard');
     if (!CLOUD) {
-      el.innerHTML = '<h3 class="sec">ใช้หลายเครื่อง (ออนไลน์)</h3><div class="muted small">ตอนนี้ใช้แบบเครื่องเดียว ถ้ามีหลายจุด (เช่น รปภ. ขาเข้า + ตู้เก็บเงินขาออก) ให้สร้างลานออนไลน์ แล้วเชิญเครื่องอื่นด้วย QR</div>' +
-        '<button id="ccNew" class="btn green wide">☁️ สร้างลานจอดรถออนไลน์</button><button id="ccJoin" class="btn violet wide">📷 เข้าร่วมลานด้วย QR</button>';
-      $('ccNew').addEventListener('click', createLotSheet); $('ccJoin').addEventListener('click', scanSheet); return;
+      const lp = lpin(); let h0 = '<h3 class="sec">ผู้ดูแลตู้ / ใช้หลายเครื่อง</h3>';
+      if (!lp) h0 += '<div class="muted small">ตั้ง PIN ผู้ดูแลตู้ แล้วการแก้วันเวลา ลบรายการ และตั้งอัตรา ต้องใส่ PIN (ยังไม่ตั้ง = ใครก็แก้ได้)</div><button id="lpSet" class="btn amber wide">🔐 ตั้ง PIN ผู้ดูแลตู้</button>';
+      else if (localLocked()) h0 += '<button id="lpUn" class="btn amber wide">🔒 เข้าโหมดผู้ดูแลตู้ (ใส่ PIN)</button>';
+      else h0 += '<div class="admbox"><b>🔓 โหมดผู้ดูแลตู้</b> <small class="muted">ล็อกเองเมื่อไม่ได้ใช้ 5 นาที</small><div class="row2"><button id="lpChg" class="btn ghost">เปลี่ยน PIN</button><button id="lpLock" class="btn gray">ออกจากโหมดนี้</button></div></div>';
+      h0 += '<div class="muted small" style="margin-top:10px">ถ้ามีหลายจุด (เช่น รปภ. ขาเข้า + ตู้เก็บเงินขาออก) ให้สร้าง QR จับคู่เครื่องอื่น ระบบจะสร้างลานออนไลน์ให้ และเครื่องนี้เป็นเครื่องหลัก (เข้า+ออก) รายการที่จดไว้นำเข้าได้</div>' +
+        '<button id="ccNew" class="btn green wide">📱 สร้าง QR จับคู่เครื่องอื่น</button><button id="ccJoin" class="btn violet wide">📷 เข้าร่วมลานด้วย QR (เครื่องนี้เป็นเครื่องลูก)</button>';
+      el.innerHTML = h0;
+      const on0 = (id, fn) => { const b = $(id); if (b) b.addEventListener('click', fn); };
+      on0('lpSet', () => localPinSheet('set')); on0('lpUn', () => localPinSheet('unlock')); on0('lpChg', () => localPinSheet('set')); on0('lpLock', lockLocal);
+      on0('ccNew', () => { if (localLocked()) localPinSheet('unlock', createLotSheet); else createLotSheet(); }); on0('ccJoin', scanSheet); return;
     }
     const adm = adminOn(), n = Cloud.qlen();
     let h = '<h3 class="sec">ลานจอดรถออนไลน์</h3><div class="muted small">ลาน: <b>' + esc(cl.lotName) + '</b><br>เครื่องนี้: <b>' + esc(cl.devName) + '</b> (' + esc(cl.code) + ') • สิทธิ์: <b>' + esc(roleLabel(cl.role)) + '</b>' + (cl.expires ? '<br>หมดอายุ: ' + esc(C.fmtShort(C.fmtStamp(new Date(cl.expires)))) : '') +
@@ -1205,5 +1250,5 @@
     }
     if (!localStorage.getItem(K.mode) && !recs.length) firstRunSheet();
   })();
-  window.__app = { get recs() { return recs; }, get cl() { return cl; }, set, PH, Cloud, loadOcr, doExit, renderSummary, drawPages, hdr, save, renderAll, syncNow, role, askPin, nextSlip };   // สำหรับทดสอบ
+  window.__app = { evidence, get recs() { return recs; }, get cl() { return cl; }, set, PH, Cloud, loadOcr, doExit, renderSummary, drawPages, hdr, save, renderAll, syncNow, role, askPin, nextSlip };   // สำหรับทดสอบ
 })();
